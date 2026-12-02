@@ -1,0 +1,26 @@
+{
+  "name": "@based-labs/threshold-ibe",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Boneh-Franklin Fujisaki-Okamoto (FO-IBE) over BLS12-381, threshold committee simulator, and deterministic uniform-price sealed-bid clearing solver for Robinhood Chain & Arbitrum.",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "demo": "tsx src/demo.ts"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.0.1",
+    "@noble/hashes": "^2.0.1",
+    "viem": "^2.30.0"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@based-labs/demo-ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lightweight browser demo UI for Bas3d SealedBidClearing + real in-browser BLS12-381 FO-IBE on Robinhood Chain Testnet (46630).",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "node build.mjs && node serve.mjs"
+  },
+  "dependencies": {
+    "@based-labs/threshold-ibe": "workspace:*",
+    "viem": "^2.30.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.3"
+  }
+}

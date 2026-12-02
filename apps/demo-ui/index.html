@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BAS3D LABS · Clear | Native USDG Sealed-Bid Clearing</title>
+  <meta name="description" content="BAS3D LABS: On-Chain Economies. Faster. Smarter. Compliant. Native USDG sealed-bid uniform-price clearing powered by real BLS12-381 FO-IBE on Robinhood Chain Testnet." />
+  <meta name="theme-color" content="#090b0f" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg width='32' height='32' viewBox='0 0 32 32' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='4' fill='%2300C2F6'/%3E%3Cpath d='M25.7046 21.728H18.0924C17.9437 21.728 17.8056 21.7012 17.6782 21.6475C17.5507 21.5939 17.4392 21.5214 17.3436 21.4302C17.2533 21.3336 17.1816 21.221 17.1285 21.0922C17.0754 20.9634 17.0488 20.8239 17.0488 20.6737V10.187H19.1201V19.6355H25.7046V21.728Z' fill='%2322212A'/%3E%3Cpath d='M16.4347 18.766C16.4347 19.3202 16.3331 19.7894 16.1299 20.1735C15.9322 20.5522 15.6823 20.8622 15.3802 21.1036C15.0837 21.3396 14.7597 21.5097 14.4082 21.614C14.0567 21.7182 13.7299 21.7703 13.4279 21.7703H6.55762V19.6303L13.3773 19.672C13.6684 19.672 13.9331 19.5562 14.0704 19.408C14.2132 19.2599 14.2846 19.0459 14.2846 18.766V16.947H6.55762V14.7904H14.2846V12.9879C14.2846 12.4007 13.9484 12.0229 13.3773 12.0229H6.55762V9.96707H13.4279C13.7958 9.96707 14.1254 10.0137 14.4164 10.107C14.7075 10.2003 14.9629 10.3265 15.1825 10.4856C15.4077 10.6393 15.5999 10.8176 15.7592 11.0206C15.9184 11.2237 16.0475 11.4377 16.1463 11.6627C16.2452 11.8822 16.3166 12.1071 16.3605 12.3376C16.41 12.5626 16.4347 12.7738 16.4347 12.9714V18.766Z' fill='%2322212A'/%3E%3Crect x='6.55762' y='11.4985' width='2.09836' height='9.18033' fill='%2322212A'/%3E%3Crect x='6.55762' y='14.6885' width='2.88525' height='2.36066' fill='%2300C2F6'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Audiowide&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- INLINE_STYLES -->
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a class="brand" href="https://www.thebasedlabs.com" target="_blank" rel="noopener noreferrer" aria-label="BAS3D LABS Home">
+          <svg class="brand-logo" width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect width="32" height="32" rx="4" fill="#00C2F6" />
+            <path d="M25.7046 21.728H18.0924C17.9437 21.728 17.8056 21.7012 17.6782 21.6475C17.5507 21.5939 17.4392 21.5214 17.3436 21.4302C17.2533 21.3336 17.1816 21.221 17.1285 21.0922C17.0754 20.9634 17.0488 20.8239 17.0488 20.6737V10.187H19.1201V19.6355H25.7046V21.728Z" fill="#22212A" />
+            <path d="M16.4347 18.766C16.4347 19.3202 16.3331 19.7894 16.1299 20.1735C15.9322 20.5522 15.6823 20.8622 15.3802 21.1036C15.0837 21.3396 14.7597 21.5097 14.4082 21.614C14.0567 21.7182 13.7299 21.7703 13.4279 21.7703H6.55762V19.6303L13.3773 19.672C13.6684 19.672 13.9331 19.5562 14.0704 19.408C14.2132 19.2599 14.2846 19.0459 14.2846 18.766V16.947H6.55762V14.7904H14.2846V12.9879C14.2846 12.4007 13.9484 12.0229 13.3773 12.0229H6.55762V9.96707H13.4279C13.7958 9.96707 14.1254 10.0137 14.4164 10.107C14.7075 10.2003 14.9629 10.3265 15.1825 10.4856C15.4077 10.6393 15.5999 10.8176 15.7592 11.0206C15.9184 11.2237 16.0475 11.4377 16.1463 11.6627C16.2452 11.8822 16.3166 12.1071 16.3605 12.3376C16.41 12.5626 16.4347 12.7738 16.4347 12.9714V18.766Z" fill="#22212A" />
+            <rect x="6.55762" y="11.4985" width="2.09836" height="9.18033" fill="#22212A" />
+            <rect x="6.55762" y="14.6885" width="2.88525" height="2.36066" fill="#00C2F6" />
+          </svg>
+          <div class="brand-wordmark">
+            <h1 class="brand-title">BAS3D LABS</h1>
+            <span class="brand-product">/ CLEAR</span>
+          </div>
+        </a>
+
+        <nav class="page-nav" aria-label="Primary Pages">
+          <button id="nav-demo-btn" class="active" type="button" aria-current="page">Live Demo</button>
+          <button id="nav-about-btn" type="button">About &amp; FAQ</button>
+        </nav>
+      </div>
+
+      <div class="topbar-controls">
+        <div id="demo-topbar-controls" class="topbar-controls">
+          <div class="segmented" role="group" aria-label="Execution Mode">
+            <button id="mode-sim-btn" class="active" type="button">Browser BLS12-381</button>
+            <button id="mode-testnet-btn" type="button">Robinhood Testnet</button>
+          </div>
+          <button id="reset-auction-btn" class="btn btn-subtle btn-sm" type="button">Reset</button>
+        </div>
+        <button id="theme-toggle-btn" class="btn btn-subtle btn-sm" type="button">Light</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="demo-page" class="page">
+    <!-- Optional Live Testnet Wallet Strip -->
+    <section id="testnet-bar" class="testnet-bar hidden" aria-label="Robinhood Testnet Configuration">
+      <div class="field">
+        <label for="testnet-clearing-addr">
+          SealedBidClearing Contract (Robinhood Testnet)
+          <span class="field-tag">DeployRobinhoodTestnet.s.sol</span>
+        </label>
+        <input id="testnet-clearing-addr" type="text" class="mono" value="0x8ecdE5eb1f06dd787B9168088b26fE89440A6e4D" />
+      </div>
+      <div class="field">
+        <label for="testnet-auction-id">Auction ID</label>
+        <input id="testnet-auction-id" type="number" min="1" step="1" value="1" class="mono" />
+      </div>
+      <button id="connect-wallet-btn" class="btn btn-hero" style="padding:8px 14px;font-size:13px" type="button">Connect Wallet</button>
+      <div id="testnet-status" class="status-toast hidden" style="grid-column:1 / -1"></div>
+    </section>
+
+    <!-- Single Clear Hero Focus Strip -->
+    <section class="hero" aria-label="Auction Status and Primary Action">
+      <div class="hero-copy">
+        <div class="hero-eyebrow">
+          <span id="hero-dot" class="status-dot"></span>
+          <span id="hero-state-text" class="mono" style="color:var(--ink);font-weight:600">SEALED BIDDING OPEN</span>
+          <span>·</span>
+          <span id="auction-window" class="window-hint" title="Enforced on-chain via Arbitrum L2 block height (ArbSys 0x64): Block #123,490,000 of #123,500,000 (~250ms/block).">Closes in <span class="mono" style="color:var(--ink)">10,000</span> L2 blocks (~42 min)</span>
+        </div>
+        <h2 class="hero-title">Pre-IPO Tranche A · <span class="mono">10M bPREIPO</span> / native <span class="mono">USDG</span></h2>
+        <p id="hero-summary" class="hero-summary">
+          6 institutional bids ($46.0M USDG) are encrypted with BLS12-381 FO-IBE. Limit prices stay hidden from sequencers and other bidders until close block.
+        </p>
+      </div>
+
+      <div class="hero-action">
+        <button id="hero-quorum-chip" class="quorum-chip" type="button" title="Select at least 3 of 5 committee signers to unseal">
+          <span id="hero-quorum-pips" class="quorum-pips" aria-hidden="true"></span>
+          <span id="hero-quorum-text" class="mono">0/5 signed</span>
+        </button>
+        <button id="unseal-clear-btn" class="btn btn-hero" type="button" disabled>
+          Unseal &amp; Clear Auction &rarr;
+        </button>
+      </div>
+    </section>
+
+    <!-- Calm Single-Bar Telemetry Strip -->
+    <section class="metrics-strip" aria-label="Key Auction Metrics">
+      <div class="metric">
+        <div class="metric-label">Escrowed Native USDG</div>
+        <div id="kpi-escrow" class="metric-value num">$0.00</div>
+        <div id="kpi-bids" class="metric-sub">0 bids committed</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Uniform Clearing Price (P*)</div>
+        <div id="kpi-price" class="metric-value num">Encrypted</div>
+        <div id="kpi-raised" class="metric-sub">Floor $1.00 · hidden until close</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">On-Chain Unseal Cost</div>
+        <div id="kpi-gas" class="metric-value num">255,060 gas</div>
+        <div id="kpi-timing" class="metric-sub">EIP-2537 0x0f · &lt;$0.01 on L2</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Slashed Bond / Protocol Fee</div>
+        <div id="kpi-fees" class="metric-value num">-</div>
+        <div id="kpi-conservation" class="metric-sub">2% earnest bond · 75 bps fee</div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace: Left = Main Market Stage | Right = Quiet Tabbed Controls -->
+    <section class="workspace">
+      <!-- Primary Stage (where eyes look first) -->
+      <div class="main-stage">
+        <!-- Unified Primary Stage: Orderbook -> In-Place Allocations | Demand Curve & Proceeds -->
+        <section class="panel" aria-label="Orderbook, Allocations, and Demand Curve">
+          <div class="panel-header">
+            <h3 id="book-panel-title" class="panel-title">Live On-Chain Orderbook (What the Sequencer Sees)</h3>
+            <span id="book-panel-sub" class="panel-sub">Limit prices &amp; quantities veiled under 224B FO-IBE</span>
+            <div id="cleared-view-toggle" class="segmented hidden" role="tablist" aria-label="Cleared Results View">
+              <button id="view-alloc-btn" class="active" type="button" role="tab" aria-selected="true">Allocations</button>
+              <button id="view-curve-btn" type="button" role="tab" aria-selected="false">Demand Curve &amp; Proceeds</button>
+            </div>
+          </div>
+
+          <div id="stage-table-view" class="table-wrap">
+            <table>
+              <thead>
+                <tr id="book-thead-row"></tr>
+              </thead>
+              <tbody id="book-tbody"></tbody>
+            </table>
+          </div>
+
+          <div id="stage-curve-view" class="hidden">
+            <div id="split-strip" class="split-strip"></div>
+            <div class="panel-body">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <span style="font-size:12px;color:var(--ink-secondary);font-weight:500">Step Demand Curve vs. 10M Fixed Supply</span>
+                <span id="curve-summary" class="panel-sub mono"></span>
+              </div>
+              <div class="chart-container">
+                <svg id="demand-svg" class="chart-svg" viewBox="0 0 680 248" role="img" aria-label="Step demand curve intersecting fixed supply at uniform clearing price"></svg>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Quiet Collapsible EIP-2537 Commitments -->
+        <details class="panel" aria-label="Cryptographic Commitments">
+          <summary class="panel-header">
+            <h3 class="panel-title">On-Chain EIP-2537 Commitments &amp; Roots</h3>
+            <span class="panel-sub">Inspect hashes ▾</span>
+          </summary>
+          <div class="panel-body">
+            <div class="proof-grid">
+              <div class="proof-item">
+                <div class="proof-item-label">Domain-Separated auctionIdentity</div>
+                <div id="tele-identity" class="proof-item-value">-</div>
+              </div>
+              <div class="proof-item">
+                <div class="proof-item-label">Committee Master PK2 (96B G2 compressed)</div>
+                <div id="tele-pk2" class="proof-item-value">-</div>
+              </div>
+              <div class="proof-item">
+                <div class="proof-item-label">Reconstructed Decryption Key sigma_id (48B G1)</div>
+                <div id="tele-sigma" class="proof-item-value">Locked until L2 Close Block #123,500,000 (ArbSys 0x64)</div>
+              </div>
+              <div class="proof-item">
+                <div class="proof-item-label">Tie-Break Seed sha256(sigma_id) &amp; Allocations Root</div>
+                <div id="tele-root" class="proof-item-value">Pending unseal &amp; clearing</div>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- Quiet Secondary Controls Sidebar -->
+      <aside class="sidebar" aria-label="Interactive Controls">
+        <div class="panel">
+          <div class="tab-bar" role="tablist">
+            <button id="tab-bid-btn" class="tab-btn active" type="button" role="tab" aria-selected="true">Add Sealed Bid</button>
+            <button id="tab-committee-btn" class="tab-btn" type="button" role="tab" aria-selected="false">Committee</button>
+          </div>
+
+          <!-- Tab 1: Submit Bid -->
+          <div id="tab-bid-pane" class="panel-body">
+            <form id="bid-form" class="form-actions">
+              <div class="field">
+                <label for="bidder-label">
+                  Bidder Label
+                  <span class="field-tag">public</span>
+                </label>
+                <input id="bidder-label" type="text" value="Apex Quant Desk" required />
+              </div>
+
+              <div class="field-row">
+                <div class="field">
+                  <label for="bid-price">
+                    Limit ($)
+                    <span class="field-tag locked">encrypted</span>
+                  </label>
+                  <input id="bid-price" type="number" min="0.01" step="any" value="2.25" class="mono" required />
+                </div>
+                <div class="field">
+                  <label for="bid-qty">
+                    Max Qty
+                    <span class="field-tag locked">encrypted</span>
+                  </label>
+                  <input id="bid-qty" type="number" min="1" step="1" value="2000000" class="mono" required />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="bid-escrow">
+                  Native USDG Escrow ($)
+                  <span class="field-tag">over-escrow ok</span>
+                </label>
+                <input id="bid-escrow" type="number" min="1000" step="any" value="6000000" class="mono" required />
+              </div>
+
+              <label class="checkbox-row">
+                <input id="bid-margin-toggle" type="checkbox" checked />
+                <span>
+                  <strong>Use Bas3dMarginVault</strong>
+                  Pre-funded omnibus USDG decouples funding size &amp; timing from bids.
+                </span>
+              </label>
+
+              <button id="encrypt-submit-btn" class="btn btn-action" type="submit">
+                Encrypt &amp; Add Bid (FO-IBE)
+              </button>
+
+              <div style="display:flex;justify-content:space-between;align-items:center;padding-top:2px">
+                <button id="griefer-submit-btn" class="text-link-btn" type="button">+ Inject griefer ciphertext</button>
+                <button id="load-preset-btn" class="text-link-btn" style="color:var(--ink-secondary)" type="button">Reload $20M book</button>
+              </div>
+            </form>
+
+            <div id="last-ct-box" class="proof-item">
+              <div class="proof-item-label" style="display:flex;justify-content:space-between">
+                <span>Live 224B FO-IBE Ciphertext</span>
+                <span id="last-ct-ms" class="mono"></span>
+              </div>
+              <div id="last-ct-hex" class="hex-block"></div>
+            </div>
+          </div>
+
+          <!-- Tab 2: 3-of-5 Committee -->
+          <div id="tab-committee-pane" class="panel-body hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px">
+              <span style="color:var(--ink);font-weight:500;white-space:nowrap">3-of-5 Threshold Signers</span>
+              <span id="quorum-readout" class="mono" style="color:var(--ink-muted);white-space:nowrap">Need 3 more</span>
+            </div>
+            <p style="margin:0;font-size:12px;color:var(--ink-muted)">
+              Any 3 nodes jointly derive the auction's single decryption key.
+            </p>
+            <div id="committee-grid" class="committee-grid"></div>
+            <button id="tamper-test-btn" class="btn btn-action btn-sm" type="button" disabled>
+              Test 1-Bit CCA2 Tamper Attack
+            </button>
+            <div id="tamper-result" class="status-toast hidden"></div>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- About / Explainer / FAQ: Institutional Technical Dossier -->
+  <main id="about-page" class="page hidden" aria-label="About, Explainer, and FAQ">
+    <div class="dossier-shell">
+      <!-- Sticky Left Navigation Rail -->
+      <aside class="dossier-rail" aria-label="Dossier Navigation">
+        <div class="rail-kicker">BAS3D CLEAR // BRIEFING</div>
+
+        <nav class="rail-nav">
+          <button class="rail-link active" type="button" data-rail-target="sec-gap">
+            <span class="rail-num">01</span><span>The Clearing Gap</span>
+          </button>
+          <button class="rail-link" type="button" data-rail-target="sec-flow">
+            <span class="rail-num">02</span><span>Protocol Walkthrough</span>
+          </button>
+          <button class="rail-link" type="button" data-rail-target="sec-arch">
+            <span class="rail-num">03</span><span>Architecture &amp; Gas</span>
+          </button>
+          <button class="rail-link" type="button" data-rail-target="sec-wedge">
+            <span class="rail-num">04</span><span>Commercial Wedge</span>
+          </button>
+          <button class="rail-link" type="button" data-rail-target="sec-compare">
+            <span class="rail-num">05</span><span>Landscape Matrix</span>
+          </button>
+          <button class="rail-link" type="button" data-rail-target="sec-faq">
+            <span class="rail-num">06</span><span>FAQ</span>
+          </button>
+          <button class="rail-link rail-all-btn" type="button" data-rail-target="all">
+            <span class="rail-num">&equiv;</span><span>All Sections</span>
+          </button>
+        </nav>
+      </aside>
+
+      <!-- Main Editorial Column -->
+      <div class="dossier-body">
+        <!-- Open Editorial Masthead (Shown on Chapter 01 & All Sections view) -->
+        <header id="about-masthead" class="editorial-masthead">
+          <div>
+            <div class="masthead-kicker">Arbitrum &amp; Robinhood Chain · Technical Briefing</div>
+            <h2 class="masthead-title">Blind uniform clearing,<br/>settled in native USDG.</h2>
+          </div>
+          <div class="masthead-lead">
+            <p>
+              BAS3D Clear turns Robinhood Chain's native EIP-2537 BLS12-381 precompiles into an institutional sealed-bid clearing rail, requiring zero GPU coprocessors, zero wrapped confidential tokens, and zero trusted auctioneers.
+            </p>
+          </div>
+        </header>
+
+        <!-- 01: The Clearing Gap -->
+        <section id="sec-gap" class="ed-section" aria-label="The Clearing Gap">
+          <div class="ed-header">
+            <span class="ed-index">01</span>
+            <h3 class="ed-title">The Clearing Gap</h3>
+            <p class="ed-subtitle">Institutional liquidity arrived on-chain before blind market structure did.</p>
+          </div>
+
+          <div class="disparity-band">
+            <div class="disparity-stat">
+              <div class="disparity-num">$991M</div>
+              <div class="disparity-label">Robinhood Chain DeFi TVL</div>
+              <div class="disparity-note">Includes $622M Morpho Blue lending and $461M daily DEX volume.</div>
+            </div>
+            <div class="disparity-stat highlight">
+              <div class="disparity-num">$94K</div>
+              <div class="disparity-label">Total Privacy TVL (0.009%)</div>
+              <div class="disparity-note">Zero native FHE, VRF, or batch-auction incumbents deployed on-chain.</div>
+            </div>
+            <div class="disparity-stat">
+              <div class="disparity-num">60–74%</div>
+              <div class="disparity-label">After-Hours Stock Flow</div>
+              <div class="disparity-note">Of $15B+ stock-token volume, leaving passive Uniswap v4 LPs exposed to weekend LVR.</div>
+            </div>
+          </div>
+
+          <div class="ruled-ledger">
+            <div class="ledger-row">
+              <span class="ledger-idx">A.</span>
+              <div class="ledger-head">No blind rail for primary &amp; RWA issuance</div>
+              <div class="ledger-body">
+                Pre-IPO tranches, private-credit exits, and serious protocol launches cannot use memecoin bonding curves, while transparent continuous auctions broadcast institutional budgets and max limit prices in real time.
+              </div>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-idx">B.</span>
+              <div class="ledger-head">Off-chain RFQs leak size, and passive LPs bleed gaps</div>
+              <div class="ledger-body">
+                Off-chain zero-fee RFQs expose institutional block size to "last look" peeking and break smart-contract composability, while passive Uniswap v4 pools (~73% of chain stock-token liquidity) absorb Monday 09:30 ET gap losses.
+              </div>
+            </div>
+            <div class="ledger-row">
+              <span class="ledger-idx">C.</span>
+              <div class="ledger-head">Native EIP-2537 unlocks clearing without a fork</div>
+              <div class="ledger-body">
+                Because BLS12-381 pairing verification (<span class="mono">0x0f</span>) is already live on Robinhood Chain, one immutable threshold verification kernel powers sub-second randomness, sealed-bid clearing, OEV liquidations, and v4 bell hooks natively in <span class="mono">USDG</span>.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 02: Interactive 4-Stage Protocol Walkthrough -->
+        <section id="sec-flow" class="ed-section" aria-label="Interactive Protocol Walkthrough">
+          <div class="ed-header">
+            <span class="ed-index">02</span>
+            <h3 class="ed-title">Protocol Walkthrough</h3>
+          </div>
+
+          <div class="protocol-stepper">
+            <div class="stepper-tabs" role="tablist" aria-label="Clearing Lifecycle Stages">
+              <button class="step-tab active" type="button" role="tab" aria-selected="true" data-step="0">
+                <span class="step-tab-num">STEP 01</span>
+                <span class="step-tab-label">Encrypt Locally</span>
+              </button>
+              <button class="step-tab" type="button" role="tab" aria-selected="false" data-step="1">
+                <span class="step-tab-num">STEP 02</span>
+                <span class="step-tab-label">Escrow USDG</span>
+              </button>
+              <button class="step-tab" type="button" role="tab" aria-selected="false" data-step="2">
+                <span class="step-tab-num">STEP 03</span>
+                <span class="step-tab-label">Threshold Unseal</span>
+              </button>
+              <button class="step-tab" type="button" role="tab" aria-selected="false" data-step="3">
+                <span class="step-tab-num">STEP 04</span>
+                <span class="step-tab-label">Uniform Clear</span>
+              </button>
+            </div>
+
+            <div id="protocol-stage-view" class="stepper-stage"></div>
+          </div>
+        </section>
+
+        <!-- 03: Architecture & Prague EVM Benchmarks -->
+        <section id="sec-arch" class="ed-section" aria-label="Architecture and Measured Benchmarks">
+          <div class="ed-header">
+            <span class="ed-index">03</span>
+            <h3 class="ed-title">Architecture &amp; Benchmarks</h3>
+          </div>
+
+          <div class="arch-frame">
+            <div class="chart-container">
+              <svg class="arch-svg" viewBox="0 0 890 185" role="img" aria-label="Architecture diagram showing bidders encrypting locally, escrowing native USDG into SealedBidClearing, threshold BLS12-381 committee unsealing via EIP-2537 0x0f, and uniform-price settlement with auto-LP into Uniswap v4">
+                <defs>
+                  <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--cyan)" />
+                  </marker>
+                  <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ink-muted)" />
+                  </marker>
+                  <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--emerald)" />
+                  </marker>
+                </defs>
+
+                <rect x="8" y="22" width="180" height="108" rx="4" fill="var(--inset)" stroke="var(--border-strong)" stroke-width="1" />
+                <text x="22" y="46" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="var(--ink)">1. Bidders &amp; Funds</text>
+                <text x="22" y="66" font-family="var(--font-mono)" font-size="10.5" fill="var(--cyan)">FO-IBE Encrypt locally</text>
+                <text x="22" y="84" font-family="var(--font-sans)" font-size="11" fill="var(--ink-secondary)">Limit price &amp; qty hidden</text>
+                <text x="22" y="101" font-family="var(--font-sans)" font-size="11" fill="var(--ink-secondary)">Escrow native USDG or</text>
+                <text x="22" y="117" font-family="var(--font-mono)" font-size="10.5" fill="var(--ink-muted)">Bas3dMarginVault</text>
+
+                <line x1="188" y1="76" x2="234" y2="76" stroke="var(--cyan)" stroke-width="1.5" marker-end="url(#arrow-cyan)" />
+                <text x="211" y="66" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5" fill="var(--ink-muted)">224B ct</text>
+
+                <rect x="240" y="12" width="228" height="128" rx="4" fill="var(--inset)" stroke="var(--cyan-border)" stroke-width="1.2" />
+                <text x="254" y="36" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="var(--ink)">2. SealedBidClearing.sol</text>
+                <text x="254" y="55" font-family="var(--font-mono)" font-size="10.5" fill="var(--cyan)">EIP-2537 0x0f + ArbSys(0x64)</text>
+                <text x="254" y="74" font-family="var(--font-sans)" font-size="11" fill="var(--ink-secondary)">Holds native USDG + RWA supply</text>
+                <text x="254" y="91" font-family="var(--font-sans)" font-size="11" fill="var(--ink-secondary)">Verifies sigma_id in 1 pairing</text>
+                <text x="254" y="108" font-family="var(--font-sans)" font-size="11" fill="var(--ink-secondary)">Optional KYC compliance hook</text>
+                <text x="254" y="125" font-family="var(--font-mono)" font-size="10" fill="var(--ink-muted)">0 wei dust · timeout escape hatch</text>
+
+                <rect x="518" y="12" width="180" height="62" rx="4" fill="var(--inset)" stroke="var(--border-strong)" stroke-width="1" />
+                <text x="532" y="34" font-family="var(--font-sans)" font-size="12" font-weight="700" fill="var(--ink)">3. t-of-n BLS Committee</text>
+                <text x="532" y="51" font-family="var(--font-mono)" font-size="10" fill="var(--cyan)">1-round sigma_id at close</text>
+                <text x="532" y="65" font-family="var(--font-sans)" font-size="10.5" fill="var(--ink-muted)">Immutable PK2 (reshareable)</text>
+
+                <line x1="518" y1="43" x2="474" y2="43" stroke="var(--cyan)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow-cyan)" />
+                <text x="496" y="34" text-anchor="middle" font-family="var(--font-mono)" font-size="9.5" fill="var(--cyan)">48B key</text>
+
+                <rect x="518" y="88" width="180" height="58" rx="4" fill="var(--inset)" stroke="var(--border-strong)" stroke-width="1" />
+                <text x="532" y="109" font-family="var(--font-sans)" font-size="12" font-weight="700" fill="var(--ink)">4. Uniform Solver</text>
+                <text x="532" y="126" font-family="var(--font-sans)" font-size="10.5" fill="var(--ink-secondary)">Permissionless decrypt + P*</text>
+                <text x="532" y="139" font-family="var(--font-mono)" font-size="9.5" fill="var(--ink-muted)">Bonded MVP -&gt; Phase 2 ZK</text>
+
+                <line x1="468" y1="117" x2="512" y2="117" stroke="var(--ink-muted)" stroke-width="1.3" marker-end="url(#arrow-muted)" />
+                <line x1="698" y1="117" x2="730" y2="117" stroke="var(--emerald)" stroke-width="1.5" marker-end="url(#arrow-emerald)" />
+
+                <rect x="736" y="22" width="146" height="124" rx="4" fill="var(--inset)" stroke="var(--emerald-border)" stroke-width="1.2" />
+                <text x="750" y="46" font-family="var(--font-sans)" font-size="12" font-weight="700" fill="var(--emerald)">Settled Market</text>
+                <text x="750" y="67" font-family="var(--font-sans)" font-size="11" fill="var(--ink)">Uniform price P*</text>
+                <text x="750" y="84" font-family="var(--font-sans)" font-size="11" fill="var(--ink-secondary)">Merkle allocations</text>
+                <text x="750" y="101" font-family="var(--font-sans)" font-size="11" fill="var(--ink-secondary)">2% griefer slash</text>
+                <text x="750" y="118" font-family="var(--font-sans)" font-size="11" fill="var(--ink-secondary)">Atomic Uniswap v4</text>
+                <text x="750" y="133" font-family="var(--font-mono)" font-size="10" fill="var(--cyan)">LP seeded at P*</text>
+
+                <text x="445" y="172" text-anchor="middle" font-family="var(--font-mono)" font-size="10.5" fill="var(--ink-muted)">
+                  No single node decrypts early · Zero free-option reveal ghosting · Constant O(1) on-chain pairing from 10 to 10,000 bids
+                </text>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- 04: Three-Stage Commercial Wedge (Vertical Timeline) -->
+        <section id="sec-wedge" class="ed-section" aria-label="Commercial Wedge and Roadmap">
+          <div class="ed-header">
+            <span class="ed-index">04</span>
+            <h3 class="ed-title">Three-Stage Commercial Wedge</h3>
+          </div>
+
+          <div class="roadmap-timeline">
+            <div class="timeline-item active">
+              <span class="timeline-node" aria-hidden="true"></span>
+              <div class="timeline-phase">
+                <span class="timeline-phase-tag">PHASE 01 · NOW</span>
+                <span class="timeline-window">Cohort 2 MVP · Q1–Q2 2027</span>
+              </div>
+              <div class="timeline-copy">
+                <h4>Bas3d Clear: Sealed Primary &amp; RWA Auctions</h4>
+                <p>
+                  Turnkey sealed-bid uniform-price clearing for Pre-IPO tranches, private-credit exits, DAO treasury sales, and curated launches settled in native <span class="mono">USDG</span> with 1-click Uniswap v4 pool seeding at <span class="mono">P*</span>.
+                </p>
+              </div>
+              <div class="timeline-fee">
+                <strong>Clearing Fee</strong>
+                10–25 bps (RWA / Pre-IPO)<br/>50–100 bps (curated DAO / TGE)
+              </div>
+            </div>
+
+            <div class="timeline-item">
+              <span class="timeline-node" aria-hidden="true"></span>
+              <div class="timeline-phase">
+                <span class="timeline-phase-tag">PHASE 02</span>
+                <span class="timeline-window">Q2–Q3 2027</span>
+              </div>
+              <div class="timeline-copy">
+                <h4>Bas3d OEV: Sealed Lending Liquidations</h4>
+                <p>
+                  Sub-second blind liquidation auctions plugging into Robinhood Chain's $622M Morpho Blue markets and stock-token lenders, simultaneously upgrading to SP1/RISC0 ZK clearing proofs and a 5-of-7 coalition committee.
+                </p>
+              </div>
+              <div class="timeline-fee">
+                <strong>Surplus Share</strong>
+                20%–30% of recaptured OEV<br/>(70%–80% rebated to protocol)
+              </div>
+            </div>
+
+            <div class="timeline-item">
+              <span class="timeline-node" aria-hidden="true"></span>
+              <div class="timeline-phase">
+                <span class="timeline-phase-tag">PHASE 03</span>
+                <span class="timeline-window">Q4 2027 – 2028</span>
+              </div>
+              <div class="timeline-copy">
+                <h4>Bas3dEFBAHook: Uniswap v4 Bell Crosses</h4>
+                <p>
+                  On-chain NYSE/NASDAQ-style Opening &amp; Closing Bell crosses and weekend-gap LVR recapture directly inside Uniswap v4 pools, followed by zero-rewrite expansion across Paxos's multi-chain <span class="mono">USDG</span> footprint (Ethereum, Ink, Mantle, X Layer).
+                </p>
+              </div>
+              <div class="timeline-fee">
+                <strong>LVR &amp; Block Fee</strong>
+                20% of recaptured LVR (80% to LPs)<br/>+ 4 bps blind block crosses
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 05: Landscape Matrix -->
+        <section id="sec-compare" class="ed-section" aria-label="Landscape Comparison Matrix">
+          <div class="ed-header">
+            <span class="ed-index">05</span>
+            <h3 class="ed-title">Landscape Matrix</h3>
+          </div>
+
+          <div class="compare-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>System</th>
+                  <th>Architecture &amp; Latency</th>
+                  <th>Settlement Currency</th>
+                  <th>Practical Tradeoff / Lane</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="bas3d-row">
+                  <td>BAS3D Clear</td>
+                  <td>Native EIP-2537 BLS12-381 (<span class="mono">0x0f</span>) + <span class="mono">ArbSys</span> L2 clock · <strong>&lt;500ms</strong> post-close</td>
+                  <td><strong>Native USDG / USDC</strong> (Fireblocks &amp; Paxos native)</td>
+                  <td>Zero GPU coprocessors, zero external appchain, zero token wrapping. Built for blind auctions, OEV, and v4 bell hooks.</td>
+                </tr>
+                <tr>
+                  <td>Zama / Fhenix (CoFHE)</td>
+                  <td>Off-chain GPU FHE coprocessors · asynchronous compute</td>
+                  <td>Wrapped confidential tokens (<span class="mono">ERC-7984</span> / <span class="mono">cUSDC</span>)</td>
+                  <td>Strong for permanent private balances &amp; yield vaults, but too heavy for &lt;500ms OEV/v4 hooks and not deployed on Robinhood Chain.</td>
+                </tr>
+                <tr>
+                  <td>Fairblock (DeBid / CUSD)</td>
+                  <td>Separate Cosmos appchain (<span class="mono">FairyRing</span>) + Stylus contracts</td>
+                  <td>Rival privacy stablecoin (<span class="mono">CUSD</span>)</td>
+                  <td>Adds external appchain dependency and competes with Paxos <span class="mono">USDG</span> rather than growing native <span class="mono">USDG</span> liquidity.</td>
+                </tr>
+                <tr>
+                  <td>Uniswap v4 CCA / Curves</td>
+                  <td>100% plaintext multi-block emissions or FCFS curves</td>
+                  <td>Native ERC-20</td>
+                  <td>Curves fit memecoins, while CCA leaks whale bids in real time. We complement v4 by clearing blind first and seeding v4 pools at <span class="mono">P*</span>.</td>
+                </tr>
+                <tr>
+                  <td>drand / OpenVRF</td>
+                  <td>Fixed 3s wall-clock beacons (no chain-state awareness)</td>
+                  <td>Randomness only</td>
+                  <td>We already run live <span class="mono">drand-quicknet-evm</span> on Mainnet as our VRF baseline and extend the same BLS12-381 verifier to clearing.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 06: FAQ -->
+        <section id="sec-faq" class="ed-section" aria-label="FAQ">
+          <div class="ed-header">
+            <span class="ed-index">06</span>
+            <h3 class="ed-title">FAQ</h3>
+          </div>
+
+          <div class="faq-list">
+            <details class="faq-item" data-category="security">
+              <summary><span class="faq-num">01</span><span>Why not just use a standard commit-reveal auction?</span><span class="faq-plus">+</span></summary>
+              <div class="faq-answer">
+                In standard commit-reveal, bidders receive a <strong>free option</strong>: if markets move against them between commit and reveal, they simply refuse to reveal and walk away. With Boneh-Franklin threshold FO-IBE, withholding is impossible. Once the committee publishes <code>sigma_id</code> at close block, <strong>anyone</strong> can decrypt every valid bid and enforce settlement. Malicious bidders who submit garbage ciphertexts forfeit their 2% earnest bond (25% keeper bounty, 75% issuer pool).
+              </div>
+            </details>
+
+            <details class="faq-item" data-category="security">
+              <summary><span class="faq-num">02</span><span>Can a committee node, RPC provider, or sequencer peek at bids before close?</span><span class="faq-plus">+</span></summary>
+              <div class="faq-answer">
+                No. Plaintext limit prices and quantities are encrypted client-side under the committee's shared master public key <code>PK2</code>. No single party holds the secret key. At least <code>t</code> independent operators (3-of-5 on Testnet, 5-of-7 coalition on Mainnet) must cooperate, and nodes only sign after observing the Arbitrum L2 close block on-chain. Any <code>t - 1</code> colluding nodes learn zero bits of information.
+              </div>
+            </details>
+
+            <details class="faq-item" data-category="security">
+              <summary><span class="faq-num">03</span><span>What happens if the threshold committee stalls or goes offline?</span><span class="faq-plus">+</span></summary>
+              <div class="faq-answer">
+                Funds can never be trapped. If <code>sigma_id</code> is not posted by <code>closeBlock + unsealTimeoutBlocks</code>, anyone can permissionlessly call <code>emergencyCancelIfUnsealed()</code>, returning 100% of the issuer's RWA/token supply and 100% of every bidder's escrowed <code>USDG</code>, with zero admin override and zero key substitution.
+              </div>
+            </details>
+
+            <details class="faq-item" data-category="security">
+              <summary><span class="faq-num">04</span><span>Doesn't native USDG escrow still show how much a bidder deposited?</span><span class="faq-plus">+</span></summary>
+              <div class="faq-answer">
+                Yes, we are explicit about this tradeoff. Direct bids hide <code>limitPrice</code> and <code>quantity</code> completely, while the ERC-20 transfer amount is visible on-chain. Institutions avoid leaking bid size by pre-funding pooled or oversized balances inside <code>Bas3dMarginVault</code> ahead of time, decoupling funding timing and deposit size from individual auctions while preserving native <code>USDG</code> custody and composability.
+              </div>
+            </details>
+
+            <details class="faq-item" data-category="security">
+              <summary><span class="faq-num">05</span><span>Why doesn't Solidity decrypt bids directly on-chain?</span><span class="faq-plus">+</span></summary>
+              <div class="faq-answer">
+                Prague EVM's <code>0x0f</code> precompile (<code>BLS12_PAIRING_CHECK</code>) is a decision check that returns a boolean rather than the raw <code>G_T</code> pairing output. By authenticating <code>sigma_id</code> once on-chain (<code>102,900</code> gas) and performing off-chain decryption with on-chain clearing verification (bonded optimistic settlement in MVP, upgrading cleanly to a single SP1/RISC0 ZK clearing proof in Phase 2), on-chain unseal cost stays <strong>O(1)</strong> whether an auction clears 10 bids or 10,000 bids.
+              </div>
+            </details>
+
+            <details class="faq-item" data-category="product">
+              <summary><span class="faq-num">06</span><span>Robinhood Chain uses an FCFS sequencer. Why does encrypted clearing still matter?</span><span class="faq-plus">+</span></summary>
+              <div class="faq-answer">
+                Three concrete reasons: (1) regulated RWA and Pre-IPO issuers require cryptographic proof that no RPC, market maker, or operator could peek at institutional limit prices before close. (2) 60%–74% of Robinhood Chain's $15B+ stock-token volume occurs outside NYSE hours, creating severe weekend and Monday-open LVR bleed for passive Uniswap v4 LPs even on an FCFS sequencer. (3) Arbitrum One now runs Priority Gas Auctions (PGA) and Fast Feed, making opt-in encrypted clearing vital across the broader Arbitrum Orbit ecosystem.
+              </div>
+            </details>
+
+            <details class="faq-item" data-category="roadmap">
+              <summary><span class="faq-num">07</span><span>How do you bootstrap a decentralized committee without burning $300K/yr on operator subsidies?</span><span class="faq-plus">+</span></summary>
+              <div class="faq-answer">
+                We follow Shutter Network's proven Gnosis Chain coalition playbook: launch Mainnet with <strong>5 to 7 independent Arbitrum / Robinhood ecosystem stakeholders</strong> (infra providers, DeFi partners, and security teams) running lightweight ~$50–$100/month BLS nodes as neutral shared infrastructure. Proactive secret resharing lets the committee expand (3-of-5 &rarr; 5-of-7 &rarr; 7-of-11+) without ever changing the immutable on-chain master public key <code>PK2</code> or migrating consumer contracts.
+              </div>
+            </details>
+
+            <details class="faq-item" data-category="security">
+              <summary><span class="faq-num">08</span><span>What about an encrypted bid that fails to land on-chain before closeBlock?</span><span class="faq-plus">+</span></summary>
+              <div class="faq-answer">
+                We document this boundary explicitly: with epoch-tag IBE, a ciphertext broadcast to an RPC that fails to get included before <code>closeBlock</code> becomes decryptable once <code>sigma_id</code> publishes, though it never executes on-chain, and binding <code>epochCommit</code> ensures empty epochs are never signed. In a future cryptographic upgrade, the same BLS12-381 committee can adopt pairing-based <strong>Batched Threshold Encryption (BTE)</strong> so unincluded ciphertexts remain permanently undecryptable.
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- Chapter Previous / Next Pager (Single-Chapter Mode) -->
+        <nav id="chapter-pager" class="chapter-pager" aria-label="Chapter Navigation"></nav>
+
+        <!-- Minimalist Closing Row (All-Sections Mode) -->
+        <div id="dossier-footer-cta" class="dossier-footer-cta hidden">
+          <div>
+            <div style="font-size:15px;font-weight:700;color:var(--ink)">Inspect real BLS12-381 FO-IBE clearing in the browser</div>
+            <div style="font-size:12.5px;color:var(--ink-muted);margin-top:2px">Submit sealed bids, toggle any 3-of-5 signers, clear at P*, and verify Merkle claim proofs.</div>
+          </div>
+          <button id="about-to-demo-bottom-btn" class="btn btn-hero" type="button">&larr; Open Interactive Demo</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <span><strong style="color:var(--ink);font-family:var(--font-brand);font-weight:400;letter-spacing:0.05em">BAS3D LABS</strong> · On-Chain Economies. Faster. Smarter. Compliant.</span>
+    <span>
+      <button id="footer-about-btn" class="text-link-btn" style="color:var(--ink-secondary);text-decoration:none" type="button">About &amp; FAQ</button>
+      &nbsp;·&nbsp;
+      <a href="https://www.thebasedlabs.com" target="_blank" rel="noopener noreferrer">thebasedlabs.com</a>
+      &nbsp;·&nbsp;
+      <a href="https://x.com/bas3dlabs" target="_blank" rel="noopener noreferrer">@bas3dlabs</a>
+    </span>
+  </footer>
+
+  <!-- Merkle Proof & Claim Inspector Modal -->
+  <div id="proof-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="proof-modal-title">
+    <div class="modal">
+      <div class="panel-header">
+        <h3 id="proof-modal-title" class="panel-title">Merkle Claim Proof Inspector</h3>
+        <button id="close-modal-btn" class="btn btn-subtle btn-sm" type="button">Close</button>
+      </div>
+      <div id="proof-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- INLINE_SCRIPT -->
+</body>
+</html>

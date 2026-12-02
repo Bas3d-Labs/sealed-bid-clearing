@@ -1,0 +1,137 @@
+{
+  "chainId": 46630,
+  "deployer": "0x000000000000000000000000000000000000ba53",
+  "clearingAddress": "0x8ecdE5eb1f06dd787B9168088b26fE89440A6e4D",
+  "closeBlock": 123500000,
+  "committee": {
+    "threshold": 3,
+    "totalNodes": 5,
+    "masterPublicKey": "0x95e8d80a01abe25adc613bc250624da2d1547a429dadb1b64187ed869f72ea5636e54f5244e25063686e3494417d59fd06772fd05284db8ef00dcc10159b94acf9ef1923fbb8ed41dc7cc7216cc972d44c8b13e8d48c389d8e04ef5e09b6c8e2",
+    "pkLimbs": {
+      "x0Hi": "0x6772fd05284db8ef00dcc10159b94ac",
+      "x0Lo": "0xf9ef1923fbb8ed41dc7cc7216cc972d44c8b13e8d48c389d8e04ef5e09b6c8e2",
+      "x1Hi": "0x15e8d80a01abe25adc613bc250624da2",
+      "x1Lo": "0xd1547a429dadb1b64187ed869f72ea5636e54f5244e25063686e3494417d59fd",
+      "y0Hi": "0x84c6af2dee1999d3bde570ae1d2a451",
+      "y0Lo": "0x873c24076213a325b390616f82edc113c15786b9b2610a66b5438cafae6409c9",
+      "y1Hi": "0x2147ee20305ed61ad24792fe1700155",
+      "y1Lo": "0xe792bf0d09f6e9059f027a13d39036883fc1557c346ce5116771c056111ca434"
+    }
+  },
+  "selfTest": {
+    "identity": "0x593bfc2fdb64012f81e0d3f61932c74ae00a5efc1fe9b91b04ad2b8c81909a70",
+    "signature": "0xb4d9b7c95a83a3289d4a39864dc2c5ce2e6e4f388dfaf4ba408f004a8cb97a6a39817575fd238864224cb9232b2feba4",
+    "yHi": "0x177976e565cfcf1addbde89667530ae0",
+    "yLo": "0xef6505887c26741e6d379c2d40263018dcb9b5717d8ed8ecd1e4cbcfb057d074",
+    "tieBreakSeed": "0x2160eca0ec1f04af6c0c14dce784f485689c58f69dc2e49ccb147f502f1809f0"
+  },
+  "auction": {
+    "auctionId": 1,
+    "identity": "0x6667432aaaae83c3031e87d91b5ad05b1aa8355a8ad9d63c669c50557f475da8",
+    "decryptionKey": "0xaf99e62b3528b98ea12a41ba2a1228c12ccbbd1f8a707a2bfc65efc7a1f4cd8dda2e7bd08aa0063736e03afbe2924161",
+    "yHi": "0x17c4fe573667b7a353694b32854473ba",
+    "yLo": "0xd7d2ffc6d2bc9d8962827f877b22af0201ba80c6237bde96ce3ce1fd919babab",
+    "tieBreakSeed": "0x2abefc75200e9bb7d538aa85a65325589b7253a2b843ac33c903087ff43a9254",
+    "clearingPrice": "2000000",
+    "totalTokensAllocated": "10000000000000000000000000",
+    "totalPaymentCollected": "20000000000000",
+    "totalSlashedBonds": "20000000000",
+    "allocationsRoot": "0x3014917f9c7e172b467678eded39b0584e1785e8c316553fe15dd66a263ef460",
+    "bids": [
+      {
+        "bidId": 0,
+        "bidder": "0x00000000000000000000000000000000000000a1",
+        "escrowAmount": "15000000000000",
+        "fromMargin": true,
+        "ciphertext": "0x97695d02c2285d4b5694139b0675a0e6be09461602275beba4f46b61b072dfbdb52db1f4e9a0db80d230e6fca6911b5408688594894f13b0298a2f6d7dd93eef5d87982bcd3e42a703d29e81bebfda90bbb0c93847ea7e308b17c994bcf7330eef037479d469e2c8db4441af41b758d79ae07545d675e0967db656a33a9f2c3b39ddf363fbdbdadf3b968cdd68718d7f8ac818b5e0d9edb553616d19b6625c7ad44532e8fee4cdf9e9b5450747e7f781e81b75762398c106e83394ac97a0ed90c4cae79195ffc4efa42b9850db96e4a956f21ee93a2f2ee15efe81032dd29358",
+        "tokensAllocated": "4000000000000000000000000",
+        "paymentSpent": "8000000000000",
+        "bondSlashed": "0",
+        "refundAmount": "7000000000000",
+        "merkleProof": [
+          "0x06e18a65ca82ed0cbe28c4ea5a20a2c4d759f2589608b36f5d8fff054184bb3f",
+          "0x6f38a1903efd0af6362c11b4105acb6330be7cee535f0cef8e5576ee01da7bc8",
+          "0x25cc117a925940e89488dfc3bf29a341cf4399bc27d231f9e3a1358d7a95f321"
+        ]
+      },
+      {
+        "bidId": 1,
+        "bidder": "0x00000000000000000000000000000000000000b2",
+        "escrowAmount": "10000000000000",
+        "fromMargin": false,
+        "ciphertext": "0xb4ab608fd31c4ba9b647938d488cb674ef5998ff52c5334684366d5ad78e6702ba28ce3b552a5df111abe2de355dd28e06429a73c26ac727dba131c5dd79d1daadae9a9218c44a209750834fd16a437e635505d69da935a6e125466f13207cceaedb7df5a714d8a675387b8d63a4328e2b1332a0dac6cd1bda4fbe320e89b01a3d5c33f300680bfde2fec920b2784cb52ac898a388ec492769b23363b47cc391650c8fa182dd46b5b228d3bce672dc8a46066489369587371fc26bf02eb3cd4e7492e4c592fd1dd7a22879a1867ba2c8588c714653f4acd0d75268156735d2fd",
+        "tokensAllocated": "3000000000000000000000000",
+        "paymentSpent": "6000000000000",
+        "bondSlashed": "0",
+        "refundAmount": "4000000000000",
+        "merkleProof": [
+          "0x4633dcda4b8af9ff812a0285d1c3f9f0865179d5e1d0c18462968fe96e5b14e9",
+          "0x6f38a1903efd0af6362c11b4105acb6330be7cee535f0cef8e5576ee01da7bc8",
+          "0x25cc117a925940e89488dfc3bf29a341cf4399bc27d231f9e3a1358d7a95f321"
+        ]
+      },
+      {
+        "bidId": 2,
+        "bidder": "0x00000000000000000000000000000000000000c3",
+        "escrowAmount": "10000000000000",
+        "fromMargin": false,
+        "ciphertext": "0xa83deb578dc0dfe1c322a37b8f42b046405b4d6fa4c51507dafdb15f6a6ff6ae5b035d8f8f7c6c0385ad87aae822c7681496e4fbb67e6e8ffc9a406c7515b8fd5967bd1da1198b58a9a724f0b3da8ec28b3a9a1e06fa1d392c74adaef7d3f5c790d97135e2293d09d0e210fee9be6d6c20c8821578510ee3bba0d80a024561b6171445c675f4b638499bb3f58ca378c75ba9d697b2d4af9f75573a211c0f23ed458be74b3f2f52b5474bf572e70db5c469e9413f597bcdff50368412d99156c7ab31b10357baaa2c8f1e6f0ab6ed94d8ed87b87301128e027ddc19e222622b25",
+        "tokensAllocated": "2000000000000000000000000",
+        "paymentSpent": "4000000000000",
+        "bondSlashed": "0",
+        "refundAmount": "6000000000000",
+        "merkleProof": [
+          "0x1b60ed5901d037c4f1a7b0095d72b940ecb71681a4689dc978ee01790be9f437",
+          "0x2c3ecebec381cc6e912df6dfa4138202771ad268fc6cdbf8fb39d64ad596faba",
+          "0x25cc117a925940e89488dfc3bf29a341cf4399bc27d231f9e3a1358d7a95f321"
+        ]
+      },
+      {
+        "bidId": 3,
+        "bidder": "0x00000000000000000000000000000000000000d4",
+        "escrowAmount": "5000000000000",
+        "fromMargin": false,
+        "ciphertext": "0xa35f43d8c1b6771ebc68bf14afb6ced2847135c8d5ffd32b18709c770ca880416f8e18fd3299297ed9cc1e315732238b02fb15bb4953c7df6eb8fbcd308b29bf232dd50d5f55cb6b2576ca8b98cc30cf2ea7a7f9b636d5968700d1cedd2c1bd825608bb2c87486ca56f679f55196f14440def9095ae8d51044303238855968bd5ab6c62569109dad5a9cfac183105e0eb1bd501a335a8a3a00d567690a1e23daaed1ff28b20fba053db7078262bbf269d73ea1c27f1d80cbee41450a138fb766e8338accda3a102a85b1179ebf02fda3dd41a2e1a54c5ab7f57a2cbd0074245d",
+        "tokensAllocated": "1000000000000000000000000",
+        "paymentSpent": "2000000000000",
+        "bondSlashed": "0",
+        "refundAmount": "3000000000000",
+        "merkleProof": [
+          "0x5ef26bd7c3a10d4617d818704020f2ba2b40fb4307cbd5be81a00c2327ff9d2c",
+          "0x2c3ecebec381cc6e912df6dfa4138202771ad268fc6cdbf8fb39d64ad596faba",
+          "0x25cc117a925940e89488dfc3bf29a341cf4399bc27d231f9e3a1358d7a95f321"
+        ]
+      },
+      {
+        "bidId": 4,
+        "bidder": "0x00000000000000000000000000000000000000e5",
+        "escrowAmount": "5000000000000",
+        "fromMargin": false,
+        "ciphertext": "0xa402a9fd86e173383bda8e38f789406170834c48d4e00585fc5b70ecd1e60c2822851b94fef945485c070910e4fdacb211c534ed6c6d47bf658a4ead3612e42ce55ebb37ed8211be848ef2fef46d041b4caacdfc6cb81070008e7477a1ae89dead2270ee459f9fe3d20442735da692931848c660b016e93e76c88fd6435fd2289decfa1a4f009668ee3eaee3bef2bceacf5deb35cf07a058af7e99e61c18fa72b78af182d982417797cc3414bf81111fe606843ec6aaea70035578499eb3b69bb8886dae665b9b658336e5cc7233bdb5db1f50537fb0cedceb78a5db495db2db",
+        "tokensAllocated": "0",
+        "paymentSpent": "0",
+        "bondSlashed": "0",
+        "refundAmount": "5000000000000",
+        "merkleProof": [
+          "0x87d8a401dd58d4a850ad65530853e481d7193fbd241028fa3730d320a94bac5b",
+          "0x6c4abc1b4615a9d72be3b68635ef8888e041feafc534947b85cabdfacb93c3b2"
+        ]
+      },
+      {
+        "bidId": 5,
+        "bidder": "0x00000000000000000000000000000000000000f6",
+        "escrowAmount": "1000000000000",
+        "fromMargin": false,
+        "ciphertext": "0xae892c4b255599ed03481d6436f65a032f047830b95705be4de93afa83a91aeb28f878c5df9e1be4ebc6c3b1414df5b70bdf8198cb606e6f480e46d78fec8d81296bdfe4b73494cfbd8f9086d4f33307efc81307377ca92d20da097c26942c119136d57b9a7a9a2f5b1a1069930c364123f1cc4e86d2c73c4059abcb37ac59f1913a486cce5deaaf46f964fd680b69e683c1161d9a4ce2f1b630e337b03fbce75ccda5c8677a4cac2eae2fc10ebb5677e135e3da32d9760209c000d3a700c1df1d6e9924e08e5f4bac35b5ce1f2449747ada5b3fe428f0b192dcec8b84372609",
+        "tokensAllocated": "0",
+        "paymentSpent": "0",
+        "bondSlashed": "20000000000",
+        "refundAmount": "980000000000",
+        "merkleProof": [
+          "0x839b1637acb8700be397dbf95e2679ec3eb376dc9e32b59403e4d171f7e88aed",
+          "0x6c4abc1b4615a9d72be3b68635ef8888e041feafc534947b85cabdfacb93c3b2"
+        ]
+      }
+    ]
+  }
+}

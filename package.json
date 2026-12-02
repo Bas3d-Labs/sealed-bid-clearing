@@ -1,0 +1,24 @@
+{
+  "name": "bas3d-sealed-bid-clearing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Native USDG/USDC sealed-bid primary & RWA clearing prototype powered by EIP-2537 BLS12-381 Threshold FO-IBE on Robinhood Chain.",
+  "scripts": {
+    "build": "pnpm build:contracts && pnpm -r build",
+    "build:contracts": "forge build --root contracts",
+    "build:ui": "pnpm --filter @based-labs/demo-ui build",
+    "dev:ui": "pnpm --filter @based-labs/demo-ui dev",
+    "test": "pnpm test:contracts && pnpm -r test",
+    "test:contracts": "forge test --root contracts -vvv",
+    "test:sdk": "pnpm --filter @based-labs/threshold-ibe test",
+    "typecheck": "pnpm -r typecheck",
+    "demo": "pnpm --filter @based-labs/threshold-ibe demo"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

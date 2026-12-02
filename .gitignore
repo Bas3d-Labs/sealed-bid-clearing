@@ -1,0 +1,64 @@
+# Foundry / local wallets
+keystore/**
+keystores/**
+broadcast/**
+cache/**
+out/**
+
+# Foundry / Solidity tooling
+contracts/broadcast/**
+contracts/cache/**
+contracts/out/**
+contracts/.env
+
+# Node / pnpm
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build outputs
+dist/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+# Secrets & env
+.env
+.env.*
+!.env.example
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS / IDE
+.DS_Store
+*.log
+
+# Local runtime
+data/
+tmp/
+.temp/
+.cache/
+
+*.sqlite
+*.sqlite3
+*.db
+
+# PID / process state
+*.pid
+*.pid.lock
