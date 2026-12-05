@@ -7,8 +7,8 @@
   "scripts": {
     "build": "pnpm build:contracts && pnpm -r build",
     "build:contracts": "forge build --root contracts",
-    "build:ui": "pnpm --filter @based-labs/demo-ui build",
-    "dev:ui": "pnpm --filter @based-labs/demo-ui dev",
+    "build:ui": "pnpm --filter \"@based-labs/demo-ui...\" build",
+    "dev:ui": "pnpm --filter @based-labs/threshold-ibe build && pnpm --filter @based-labs/demo-ui dev",
     "test": "pnpm test:contracts && pnpm -r test",
     "test:contracts": "forge test --root contracts -vvv",
     "test:sdk": "pnpm --filter @based-labs/threshold-ibe test",
