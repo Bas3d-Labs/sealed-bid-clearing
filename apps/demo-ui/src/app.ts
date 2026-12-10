@@ -1136,7 +1136,7 @@ async function sendWalletTxAndWait(params: {
 
   testnetState.txMessage = `${params.stepLabel}: confirming...`;
   setTestnetStatus(
-    `${escapeHtml(params.stepLabel)}: confirming ${txLinkHtml(txHash)} on Robinhood Testnet...`,
+    `${escapeHtml(params.stepLabel)}: confirming ${txLinkHtml(txHash)}...`,
     'neutral',
     true,
   );
@@ -1783,7 +1783,7 @@ async function submitTestnetBid(params: {
     const { txHash, receipt } = await sendWalletTxAndWait({
       to: clearingAddress,
       data: bidData,
-      stepLabel: `Submit Sealed Bid (${fnName})`,
+      stepLabel: params.fromMargin ? 'Submit Margin Bid' : 'Submit Sealed Bid',
     });
 
     // Extract confirmed bidId from SealedBidSubmitted log to save label/ciphertext metadata
@@ -1818,7 +1818,7 @@ async function submitTestnetBid(params: {
     $('last-ct-hex').textContent = ciphertext;
 
     setTestnetStatus(
-      `Bid${confirmedBidId !== null ? ` #${confirmedBidId}` : ''} confirmed on Robinhood Testnet! Tx: ${txLinkHtml(txHash)}`,
+      `Bid${confirmedBidId !== null ? ` #${confirmedBidId}` : ''} confirmed on-chain. Tx: ${txLinkHtml(txHash)}`,
       'ok',
       true,
     );
@@ -1855,7 +1855,7 @@ async function unsealTestnetAuction(): Promise<void> {
     const { txHash, receipt } = await sendWalletTxAndWait({
       to: clearingAddress,
       data,
-      stepLabel: 'Unseal On-Chain (EIP-2537 0x0f)',
+      stepLabel: 'Unseal Auction',
     });
 
     if (receipt.gasUsed) {
@@ -2205,7 +2205,9 @@ function renderStageView(): void {
   if (!sol) {
     $('book-panel-title').textContent =
       executionMode === 'testnet'
-        ? `Robinhood Testnet Orderbook (Auction #${auctionId})`
+        ? testnetState.auction
+          ? `Live On-Chain Orderbook (Auction #${auctionId})`
+          : 'Live On-Chain Orderbook'
         : 'Live On-Chain Orderbook (What the Sequencer Sees)';
     sub.textContent = 'Limit prices & quantities are veiled under 224B FO-IBE ciphertexts';
     sub.classList.remove('hidden');
@@ -2248,14 +2250,14 @@ function renderTestnetControls(): void {
 
   const balEl = $('testnet-balances');
   if (testnetState.loading && testnetState.currentBlock === 0n) {
-    balEl.textContent = 'Syncing Robinhood Testnet...';
+    balEl.textContent = 'Syncing live chain state...';
   } else if (connectedWallet) {
     const tusdgStr = testnetState.walletTusdg !== null ? fmtTableUsdg(testnetState.walletTusdg) : '...';
     const marginStr = testnetState.walletMargin !== null ? fmtTableUsdg(testnetState.walletMargin) : '...';
     const rwaStr = testnetState.walletBpreipo !== null ? fmtShortTokens(testnetState.walletBpreipo) : '...';
     balEl.textContent = `tUSDG: ${tusdgStr} · MarginVault: ${marginStr} · bPREIPO: ${rwaStr}`;
   } else {
-    balEl.textContent = 'Connect your wallet to mint tUSDG, place sealed bids, and settle on Robinhood Testnet.';
+    balEl.textContent = 'Connect your wallet to mint tUSDG, place sealed bids, and settle.';
   }
 
   const walletBtn = $('connect-wallet-btn') as HTMLButtonElement;
@@ -2450,9 +2452,9 @@ function renderTable(): void {
     if (list.length === 0) {
       const emptyMsg = isTestnet
         ? !testnetState.auction
-          ? 'No active auction yet. Click "Create Live Auction" to open a 2-minute round on Robinhood Testnet.'
+          ? 'No active auction yet. Click "Create Live Auction" to open a 2-minute round.'
           : aState === 1
-            ? `Auction #${auctionId} is live on Robinhood Testnet with 0 bids. Encrypt & broadcast a sealed bid on the right.`
+            ? `Auction #${auctionId} is open with 0 bids. Encrypt & broadcast a sealed bid on the right.`
             : `Auction #${auctionId} closed with 0 bids on-chain.`
         : 'No bids committed yet. Add a bid on the right or click "Reload $20M book".';
       tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:32px;color:var(--ink-muted)">${escapeHtml(emptyMsg)}</td></tr>`;
@@ -2610,8 +2612,8 @@ function openProofModal(bidId: number): void {
   const claimActionBlock =
     executionMode === 'testnet' && testnetState.auction?.state === 4
       ? entry?.claimed
-        ? `<div class="status-toast ok">Allocation already claimed on Robinhood Testnet.</div>`
-        : `<button id="modal-claim-btn" class="btn btn-hero" type="button" style="width:100%" ${testnetState.txBusy ? 'disabled' : ''}>Broadcast claimAllocation() On-Chain →</button>`
+        ? `<div class="status-toast ok">Allocation already claimed on-chain.</div>`
+        : `<button id="modal-claim-btn" class="btn btn-hero" type="button" style="width:100%" ${testnetState.txBusy ? 'disabled' : ''}>Claim Allocation On-Chain →</button>`
       : '';
 
   $('proof-modal-title').textContent = `Bid #${o.bidId} (${entry?.label ?? shortHex(o.bidder)}) · On-Chain Claim Proof`;
@@ -2683,7 +2685,7 @@ function renderHeaderAndKpis(): void {
   heroTitle.innerHTML = isTestnet
     ? a
       ? `Auction #${auctionId} · <span class="mono">${fmtShortTokens(saleSupply)} bPREIPO</span> / native <span class="mono">tUSDG</span>`
-      : `Robinhood Testnet · <span class="mono">Sealed-Bid Clearing</span>`
+      : `Pre-IPO Tranche A · <span class="mono">Sealed-Bid Clearing</span>`
     : `Pre-IPO Tranche A · <span class="mono">10M bPREIPO</span> / native <span class="mono">USDG</span>`;
 
   gasEl.textContent =
@@ -2733,7 +2735,7 @@ function renderHeaderAndKpis(): void {
     heroDot.className = 'status-dot';
     heroState.textContent = 'READY TO LAUNCH';
     heroSummary.textContent =
-      'Launch a 2-minute sealed-bid round on Robinhood Testnet to test encrypted bidding, EIP-2537 unsealing, and settlement.';
+      'Launch a 2-minute sealed-bid round to test encrypted bidding, threshold unsealing, and on-chain settlement.';
     priceEl.className = 'metric-value num';
     priceEl.textContent = '-';
     $('kpi-raised').textContent = 'No active auction';
@@ -2753,7 +2755,7 @@ function renderHeaderAndKpis(): void {
       windowEl.innerHTML = `Closes in <span class="mono" style="color:var(--ink)">${blocksLeft.toLocaleString('en-US')}</span> L2 blocks (~${fmtCountdown(secsLeft)})`;
       heroDot.className = 'status-dot';
       heroState.textContent = 'ON-CHAIN BIDDING OPEN';
-      heroSummary.textContent = `${a.bidCount} sealed ${a.bidCount === 1 ? 'bid' : 'bids'} (${fmtUsdg(a.totalEscrowed)} tUSDG) committed on Robinhood Testnet. Submit bids now, then unseal on-chain once close block #${a.closeBlock.toLocaleString('en-US')} is reached.`;
+      heroSummary.textContent = `${a.bidCount} sealed ${a.bidCount === 1 ? 'bid' : 'bids'} (${fmtUsdg(a.totalEscrowed)} tUSDG) committed on-chain. Submit bids now, then unseal once close block #${a.closeBlock.toLocaleString('en-US')} is reached.`;
     } else {
       windowEl.innerHTML = `Closed at L2 Block <span class="mono" style="color:var(--ink)">#${a.closeBlock.toLocaleString('en-US')}</span>`;
       heroDot.className = 'status-dot';
@@ -2806,9 +2808,9 @@ function renderHeaderAndKpis(): void {
         sol,
         feeBps,
         autoLpBps,
-        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'Settled on Robinhood Testnet',
+        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'Settled on-chain',
       );
-      heroSummary.textContent = `Auction #${auctionId} settled on Robinhood Testnet. Claim allocated bPREIPO and excess tUSDG refunds below.`;
+      heroSummary.textContent = `Auction #${auctionId} settled on-chain. Claim allocated bPREIPO and excess tUSDG refunds below.`;
     }
   } else if (a.state === 5) {
     heroState.textContent = 'CANCELLED ON-CHAIN';
