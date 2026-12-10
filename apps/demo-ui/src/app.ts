@@ -387,6 +387,8 @@ interface OnChainProposal {
   allocationsRoot: Hex;
 }
 
+type TxAction = 'connect' | 'mint' | 'create' | 'bid' | 'unseal' | 'settle' | 'finalize' | 'claim';
+
 interface TestnetState {
   loading: boolean;
   error: string | null;
@@ -404,6 +406,8 @@ interface TestnetState {
   walletMargin: bigint | null;
   walletBpreipo: bigint | null;
   txBusy: boolean;
+  txAction: TxAction | null;
+  txClaimBidId: number | null;
   txMessage: string | null;
 }
 
@@ -574,6 +578,8 @@ let testnetState: TestnetState = {
   walletMargin: null,
   walletBpreipo: null,
   txBusy: false,
+  txAction: null,
+  txClaimBidId: null,
   txMessage: null,
 };
 
@@ -1121,6 +1127,7 @@ async function sendWalletTxAndWait(params: {
   testnetState.txMessage = `${params.stepLabel}: sign in wallet...`;
   setTestnetStatus(`${params.stepLabel}: waiting for wallet signature...`, 'neutral');
   renderTestnetControls();
+  renderCommittee();
 
   const txHash = (await window.ethereum!.request({
     method: 'eth_sendTransaction',
@@ -1134,14 +1141,21 @@ async function sendWalletTxAndWait(params: {
     true,
   );
   renderTestnetControls();
+  renderCommittee();
 
   const receipt = await waitForReceipt(txHash);
   return { txHash, receipt };
 }
 
-async function runLockedTestnetTx(fn: () => Promise<void>): Promise<void> {
+async function runLockedTestnetTx(
+  action: TxAction,
+  fn: () => Promise<void>,
+  claimBidId: number | null = null,
+): Promise<void> {
   if (testnetState.txBusy) return;
   testnetState.txBusy = true;
+  testnetState.txAction = action;
+  testnetState.txClaimBidId = claimBidId;
   testnetState.txMessage = 'Preparing transaction...';
   renderAll();
   try {
@@ -1150,13 +1164,15 @@ async function runLockedTestnetTx(fn: () => Promise<void>): Promise<void> {
     setTestnetStatus(formatErr(err), 'err');
   } finally {
     testnetState.txBusy = false;
+    testnetState.txAction = null;
+    testnetState.txClaimBidId = null;
     testnetState.txMessage = null;
     renderAll();
   }
 }
 
 async function connectWallet(): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('connect', async () => {
     await ensureTestnetWalletReady();
     setTestnetStatus(null);
     await syncTestnetState({ autoSelectLatest: true });
@@ -1472,7 +1488,7 @@ async function syncTestnetState(options?: { autoSelectLatest?: boolean; silent?:
 }
 
 async function mintTestnetUsdg(): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('mint', async () => {
     const paymentToken = testnetState.auction?.paymentToken ?? DEFAULT_TUSDG_ADDRESS;
     const mintAmount = 10_000_000n * USDG;
     const data = encodeFunctionData({
@@ -1491,7 +1507,7 @@ async function mintTestnetUsdg(): Promise<void> {
 }
 
 async function createTestnetAuction(): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('create', async () => {
     const wallet = await ensureTestnetWalletReady();
     const saleToken = DEFAULT_BPREIPO_ADDRESS;
     const paymentToken = DEFAULT_TUSDG_ADDRESS;
@@ -1606,7 +1622,7 @@ async function submitTestnetBid(params: {
   tamper?: boolean;
   precomputed?: { ciphertext: Hex; encryptMs: number };
 }): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('bid', async () => {
     const wallet = await ensureTestnetWalletReady();
     await syncTestnetState({ silent: true });
 
@@ -1812,7 +1828,7 @@ async function submitTestnetBid(params: {
 }
 
 async function unsealTestnetAuction(): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('unseal', async () => {
     const a = testnetState.auction;
     if (!a || a.state !== 1) {
       throw new Error('Auction is not in Open state.');
@@ -1856,7 +1872,7 @@ async function unsealTestnetAuction(): Promise<void> {
 }
 
 async function proposeTestnetClearing(): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('settle', async () => {
     const wallet = await ensureTestnetWalletReady();
     const a = testnetState.auction;
     const sol = testnetState.solution;
@@ -1949,7 +1965,7 @@ async function proposeTestnetClearing(): Promise<void> {
 }
 
 async function finalizeTestnetClearing(): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('finalize', async () => {
     const a = testnetState.auction;
     if (!a || a.state !== 3) {
       throw new Error('Auction must have a posted clearing root to finalize.');
@@ -1974,7 +1990,7 @@ async function finalizeTestnetClearing(): Promise<void> {
 }
 
 async function claimTestnetAllocation(bidId: number): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('claim', async () => {
     const a = testnetState.auction;
     const sol = testnetState.solution;
     if (!a || a.state !== 4 || !sol) {
@@ -2012,11 +2028,11 @@ async function claimTestnetAllocation(bidId: number): Promise<void> {
       true,
     );
     await syncTestnetState();
-  });
+  }, bidId);
 }
 
 async function claimTestnetCancelledRefund(bidId: number): Promise<void> {
-  await runLockedTestnetTx(async () => {
+  await runLockedTestnetTx('claim', async () => {
     const a = testnetState.auction;
     if (!a || a.state !== 5) {
       throw new Error('Auction is not cancelled.');
@@ -2033,7 +2049,7 @@ async function claimTestnetCancelledRefund(bidId: number): Promise<void> {
     });
     setTestnetStatus(`Cancelled bid #${bidId} refunded! Tx: ${txLinkHtml(txHash)}`, 'ok', true);
     await syncTestnetState();
-  });
+  }, bidId);
 }
 
 function startTestnetPolling(): void {
@@ -2251,7 +2267,9 @@ function renderTestnetControls(): void {
     walletBtn.textContent = 'Connect Wallet';
   }
   walletBtn.disabled = testnetState.txBusy;
-  ($('mint-tusdg-btn') as HTMLButtonElement).disabled = testnetState.txBusy;
+  const mintBtn = $('mint-tusdg-btn') as HTMLButtonElement;
+  mintBtn.disabled = testnetState.txBusy;
+  mintBtn.textContent = testnetState.txAction === 'mint' ? 'Minting...' : 'Mint 10M tUSDG';
 }
 
 // --- Committee & Action Buttons Rendering ---
@@ -2329,6 +2347,7 @@ function renderCommittee(): void {
   // Testnet mode button state machine
   const a = testnetState.auction;
   const busy = testnetState.txBusy;
+  const action = testnetState.txAction;
   const canBidOnChain = Boolean(
     a &&
       a.state === 1 &&
@@ -2337,9 +2356,10 @@ function renderCommittee(): void {
       !busy,
   );
   bidBtn.disabled = !canBidOnChain;
-  bidBtn.textContent = busy
-    ? testnetState.txMessage ?? 'Sending Transaction...'
-    : 'Encrypt & Broadcast Bid';
+  bidBtn.textContent =
+    action === 'bid'
+      ? testnetState.txMessage ?? 'Sending Bid...'
+      : 'Encrypt & Broadcast Bid';
   grieferBtn.disabled = !canBidOnChain;
   tamperBtn.disabled = !activeUnsealedKey() || testnetState.entries.length === 0;
 
@@ -2347,7 +2367,7 @@ function renderCommittee(): void {
     chip.classList.add('hidden');
     heroBtn.disabled = busy;
     heroBtn.className = 'btn btn-hero';
-    heroBtn.textContent = busy ? 'Working...' : 'Create Live Auction →';
+    heroBtn.textContent = action === 'create' ? 'Creating Auction...' : 'Create Live Auction →';
     return;
   }
 
@@ -2362,11 +2382,12 @@ function renderCommittee(): void {
     } else {
       heroBtn.disabled = busy || !ok;
       heroBtn.className = 'btn btn-hero';
-      heroBtn.textContent = busy
-        ? 'Unsealing On-Chain...'
-        : ok
-          ? 'Unseal On-Chain →'
-          : `Select ${remaining} More Signers`;
+      heroBtn.textContent =
+        action === 'unseal'
+          ? 'Unsealing On-Chain...'
+          : ok
+            ? 'Unseal On-Chain →'
+            : `Select ${remaining} More Signers`;
     }
     return;
   }
@@ -2377,11 +2398,12 @@ function renderCommittee(): void {
     const autoFinalize = a.challengePeriod === 0;
     heroBtn.disabled = busy || !testnetState.solution;
     heroBtn.className = 'btn btn-hero';
-    heroBtn.textContent = busy
-      ? testnetState.txMessage ?? 'Settling On-Chain...'
-      : autoFinalize
-        ? 'Settle Auction On-Chain →'
-        : 'Post Clearing Root →';
+    heroBtn.textContent =
+      action === 'settle'
+        ? testnetState.txMessage ?? 'Settling On-Chain...'
+        : autoFinalize
+          ? 'Settle Auction On-Chain →'
+          : 'Post Clearing Root →';
     return;
   }
 
@@ -2391,18 +2413,19 @@ function renderCommittee(): void {
     const waitSec = unlockAt > testnetState.latestBlockTimestamp ? Number(unlockAt - testnetState.latestBlockTimestamp) : 0;
     heroBtn.disabled = busy || waitSec > 0;
     heroBtn.className = 'btn btn-hero';
-    heroBtn.textContent = busy
-      ? 'Finalizing Settlement...'
-      : waitSec > 0
-        ? `Challenge Window (${fmtCountdown(waitSec)})`
-        : 'Finalize Settlement →';
+    heroBtn.textContent =
+      action === 'finalize'
+        ? 'Finalizing Settlement...'
+        : waitSec > 0
+          ? `Challenge Window (${fmtCountdown(waitSec)})`
+          : 'Finalize Settlement →';
     return;
   }
 
   if (a.state === 4 || a.state === 5) {
     heroBtn.disabled = busy;
     heroBtn.className = 'btn btn-action';
-    heroBtn.textContent = busy ? 'Working...' : '+ Create Next Live Auction';
+    heroBtn.textContent = action === 'create' ? 'Creating Auction...' : '+ Create Next Live Auction';
   }
 }
 
@@ -2506,11 +2529,12 @@ function renderTable(): void {
           ? `<div style="color:var(--ink)">${fmtPrice(o.decryptedMaxPrice)} <span style="color:var(--ink-muted)">× ${fmtShortTokens(o.decryptedQuantity)}</span></div>`
           : `<div style="color:var(--crimson)" title="${escapeHtml(o.reason ?? 'FO-IBE CCA2 verification failed')}">Invalid ciphertext</div><div style="font-size:11px;color:var(--ink-muted)">${fmtTableUsdg(o.bondSlashed)} slashed</div>`;
 
+      const isClaimingThis = testnetState.txAction === 'claim' && testnetState.txClaimBidId === o.bidId;
       const claimBtnHtml =
         isTestnet && aState === 4
           ? entry?.claimed
             ? `<span class="pill pill-filled" style="margin-right:6px">Claimed</span>`
-            : `<button class="btn btn-hero btn-sm claim-onchain-btn" data-bid="${o.bidId}" type="button" style="padding:4px 9px;font-size:11.5px;margin-right:6px" ${testnetState.txBusy ? 'disabled' : ''}>Claim</button>`
+            : `<button class="btn btn-hero btn-sm claim-onchain-btn" data-bid="${o.bidId}" type="button" style="padding:4px 9px;font-size:11.5px;margin-right:6px" ${testnetState.txBusy ? 'disabled' : ''}>${isClaimingThis ? 'Claiming...' : 'Claim'}</button>`
           : '';
 
       return `
