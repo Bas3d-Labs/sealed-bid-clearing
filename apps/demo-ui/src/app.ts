@@ -1,10 +1,16 @@
 import {
   bytesToHex,
+  createPublicClient,
+  custom,
+  decodeEventLog,
   encodeFunctionData,
   getAddress,
   hexToBytes,
+  http,
   keccak256,
   padHex,
+  parseAbiItem,
+  zeroAddress,
   type Address,
   type Hex,
 } from 'viem';
@@ -28,17 +34,161 @@ import {
 const USDG = 10n ** 6n;
 const TOKEN = 10n ** 18n;
 const CHAIN_ID = 46630n;
-const SALE_SUPPLY = 10_000_000n * TOKEN;
-const FLOOR_PRICE = 1n * USDG;
-const BOND_BPS = 200;
-const FEE_BPS = 75n;
-const AUTO_LP_BPS = 2_500n;
-const OPEN_BLOCK = 123_490_000n;
-const CLOSE_BLOCK = 123_500_000n;
+const CHAIN_ID_HEX = '0xb626';
+const ROBINHOOD_TESTNET_RPC = 'https://rpc.testnet.chain.robinhood.com';
+const ROBINHOOD_TESTNET_EXPLORER = 'https://explorer.testnet.chain.robinhood.com';
+
+const SIM_SALE_SUPPLY = 10_000_000n * TOKEN;
+const SIM_FLOOR_PRICE = 1n * USDG;
+const SIM_BOND_BPS = 200;
+const SIM_FEE_BPS = 75n;
+const SIM_AUTO_LP_BPS = 2_500n;
+const SIM_OPEN_BLOCK = 123_490_000n;
+const SIM_CLOSE_BLOCK = 123_500_000n;
+
+// Live Robinhood Chain Testnet (46630) Deployment
 const DEFAULT_CLEARING_ADDRESS: Address =
-  '0x8ecdE5eb1f06dd787B9168088b26fE89440A6e4D';
+  '0xD92c602A0cfb708210766CB14cCad24E95AaD046';
+const DEFAULT_MARGIN_VAULT_ADDRESS: Address =
+  '0x741391Fe4de9488325C7141639CeD2BE357D4493';
+const DEFAULT_TUSDG_ADDRESS: Address =
+  '0xfEfF5C09CB654810cA51cE3433776D62274aE43D';
+const DEFAULT_BPREIPO_ADDRESS: Address =
+  '0xD916F84B7050C548Ef314C6BD0c1BfAfa71126C7';
+
+const TESTNET_DEFAULT_DURATION_BLOCKS = 240n; // ~60s at 250ms/block
+const TESTNET_POLL_MS = 3_000;
+const LOG_CHUNK_SIZE = 10_000n;
+
+const SEALED_BID_SUBMITTED_EVENT = parseAbiItem(
+  'event SealedBidSubmitted(uint256 indexed auctionId, uint32 indexed bidId, address indexed bidder, uint128 escrowAmount, bool fromMargin, bytes32 ciphertextHash, bytes ciphertext)',
+);
 
 const SEALED_BID_CLEARING_ABI = [
+  {
+    type: 'function',
+    name: 'nextAuctionId',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'currentBlockNumber',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'MARGIN_VAULT',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'computeAuctionIdentity',
+    stateMutability: 'view',
+    inputs: [{ name: 'auctionId', type: 'uint256' }],
+    outputs: [{ name: '', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
+    name: 'getAuction',
+    stateMutability: 'view',
+    inputs: [{ name: 'auctionId', type: 'uint256' }],
+    outputs: [
+      {
+        name: '',
+        type: 'tuple',
+        components: [
+          { name: 'issuer', type: 'address' },
+          { name: 'saleToken', type: 'address' },
+          { name: 'paymentToken', type: 'address' },
+          { name: 'complianceHook', type: 'address' },
+          { name: 'autoLpRecipient', type: 'address' },
+          { name: 'saleSupply', type: 'uint128' },
+          { name: 'floorPrice', type: 'uint128' },
+          { name: 'minEscrow', type: 'uint128' },
+          { name: 'keeperBond', type: 'uint128' },
+          { name: 'totalEscrowed', type: 'uint128' },
+          { name: 'openBlock', type: 'uint64' },
+          { name: 'closeBlock', type: 'uint64' },
+          { name: 'unsealTimeoutBlocks', type: 'uint64' },
+          { name: 'challengePeriod', type: 'uint32' },
+          { name: 'bidCount', type: 'uint32' },
+          { name: 'bondBps', type: 'uint16' },
+          { name: 'feeBps', type: 'uint16' },
+          { name: 'autoLpBps', type: 'uint16' },
+          { name: 'state', type: 'uint8' },
+          { name: 'bidsRoot', type: 'bytes32' },
+          { name: 'tieBreakSeed', type: 'bytes32' },
+          { name: 'decryptionKey', type: 'bytes' },
+        ],
+      },
+    ],
+  },
+  {
+    type: 'function',
+    name: 'proposals',
+    stateMutability: 'view',
+    inputs: [{ name: 'auctionId', type: 'uint256' }],
+    outputs: [
+      { name: 'keeper', type: 'address' },
+      { name: 'proposedAt', type: 'uint64' },
+      { name: 'clearingPrice', type: 'uint128' },
+      { name: 'totalTokensAllocated', type: 'uint128' },
+      { name: 'totalPaymentCollected', type: 'uint128' },
+      { name: 'totalSlashedBonds', type: 'uint128' },
+      { name: 'allocationsRoot', type: 'bytes32' },
+    ],
+  },
+  {
+    type: 'function',
+    name: 'bids',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'auctionId', type: 'uint256' },
+      { name: 'bidId', type: 'uint32' },
+    ],
+    outputs: [
+      { name: 'bidder', type: 'address' },
+      { name: 'escrowAmount', type: 'uint128' },
+      { name: 'fromMargin', type: 'bool' },
+      { name: 'claimed', type: 'bool' },
+      { name: 'ciphertextHash', type: 'bytes32' },
+    ],
+  },
+  {
+    type: 'function',
+    name: 'createAuction',
+    stateMutability: 'nonpayable',
+    inputs: [
+      {
+        name: 'params',
+        type: 'tuple',
+        components: [
+          { name: 'saleToken', type: 'address' },
+          { name: 'paymentToken', type: 'address' },
+          { name: 'saleSupply', type: 'uint128' },
+          { name: 'floorPrice', type: 'uint128' },
+          { name: 'minEscrow', type: 'uint128' },
+          { name: 'keeperBond', type: 'uint128' },
+          { name: 'openBlock', type: 'uint64' },
+          { name: 'closeBlock', type: 'uint64' },
+          { name: 'unsealTimeoutBlocks', type: 'uint64' },
+          { name: 'challengePeriod', type: 'uint32' },
+          { name: 'bondBps', type: 'uint16' },
+          { name: 'feeBps', type: 'uint16' },
+          { name: 'autoLpBps', type: 'uint16' },
+          { name: 'autoLpRecipient', type: 'address' },
+          { name: 'complianceHook', type: 'address' },
+        ],
+      },
+    ],
+    outputs: [{ name: 'auctionId', type: 'uint256' }],
+  },
   {
     type: 'function',
     name: 'submitSealedBid',
@@ -63,6 +213,45 @@ const SEALED_BID_CLEARING_ABI = [
   },
   {
     type: 'function',
+    name: 'unsealAuctionWithWitness',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'auctionId', type: 'uint256' },
+      { name: 'signature', type: 'bytes' },
+      { name: 'yHi', type: 'uint128' },
+      { name: 'yLo', type: 'uint256' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'proposeClearing',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'auctionId', type: 'uint256' },
+      {
+        name: 'input',
+        type: 'tuple',
+        components: [
+          { name: 'clearingPrice', type: 'uint128' },
+          { name: 'totalTokensAllocated', type: 'uint128' },
+          { name: 'totalPaymentCollected', type: 'uint128' },
+          { name: 'totalSlashedBonds', type: 'uint128' },
+          { name: 'allocationsRoot', type: 'bytes32' },
+        ],
+      },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'finalizeClearing',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'auctionId', type: 'uint256' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
     name: 'claimAllocation',
     stateMutability: 'nonpayable',
     inputs: [
@@ -82,6 +271,76 @@ const SEALED_BID_CLEARING_ABI = [
     ],
     outputs: [],
   },
+  {
+    type: 'function',
+    name: 'claimCancelledRefund',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'auctionId', type: 'uint256' },
+      { name: 'bidId', type: 'uint32' },
+    ],
+    outputs: [],
+  },
+] as const;
+
+const ERC20_ABI = [
+  {
+    type: 'function',
+    name: 'balanceOf',
+    stateMutability: 'view',
+    inputs: [{ name: 'account', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'allowance',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'owner', type: 'address' },
+      { name: 'spender', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'approve',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'value', type: 'uint256' },
+    ],
+    outputs: [{ name: '', type: 'bool' }],
+  },
+  {
+    type: 'function',
+    name: 'faucet',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'amount', type: 'uint256' }],
+    outputs: [],
+  },
+] as const;
+
+const MARGIN_VAULT_ABI = [
+  {
+    type: 'function',
+    name: 'availableBalance',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'user', type: 'address' },
+      { name: 'token', type: 'address' },
+    ],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'deposit',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'token', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [],
+  },
 ] as const;
 
 interface UiBidEntry {
@@ -90,10 +349,67 @@ interface UiBidEntry {
   ciphertextHash: Hex;
   encryptMs: number;
   isGrieferInjected: boolean;
+  claimed?: boolean;
+}
+
+interface OnChainAuction {
+  issuer: Address;
+  saleToken: Address;
+  paymentToken: Address;
+  complianceHook: Address;
+  autoLpRecipient: Address;
+  saleSupply: bigint;
+  floorPrice: bigint;
+  minEscrow: bigint;
+  keeperBond: bigint;
+  totalEscrowed: bigint;
+  openBlock: bigint;
+  closeBlock: bigint;
+  unsealTimeoutBlocks: bigint;
+  challengePeriod: number;
+  bidCount: number;
+  bondBps: number;
+  feeBps: number;
+  autoLpBps: number;
+  state: number; // 0 None, 1 Open, 2 Unsealed, 3 Proposed, 4 Finalized, 5 Cancelled
+  bidsRoot: Hex;
+  tieBreakSeed: Hex;
+  decryptionKey: Hex;
+}
+
+interface OnChainProposal {
+  keeper: Address;
+  proposedAt: bigint;
+  clearingPrice: bigint;
+  totalTokensAllocated: bigint;
+  totalPaymentCollected: bigint;
+  totalSlashedBonds: bigint;
+  allocationsRoot: Hex;
+}
+
+interface TestnetState {
+  loading: boolean;
+  error: string | null;
+  currentBlock: bigint;
+  latestBlockTimestamp: bigint;
+  nextAuctionId: bigint;
+  marginVault: Address;
+  auction: OnChainAuction | null;
+  proposal: OnChainProposal | null;
+  onChainIdentity: Hex | null;
+  entries: UiBidEntry[];
+  solution: ClearingSolution | null;
+  unsealGasUsed: bigint | null;
+  walletTusdg: bigint | null;
+  walletMargin: bigint | null;
+  walletBpreipo: bigint | null;
+  txBusy: boolean;
+  txMessage: string | null;
 }
 
 interface Eip1193Provider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
 }
 
 declare global {
@@ -161,6 +477,56 @@ function $(id: string): HTMLElement {
   return el;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function formatErr(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const e = err as { shortMessage?: string; message?: string; code?: number };
+    if (e.code === 4001) return 'Transaction rejected in wallet.';
+    return e.shortMessage ?? e.message ?? String(err);
+  }
+  return String(err);
+}
+
+function txLinkHtml(txHash: string): string {
+  const safe = escapeHtml(txHash);
+  return `<a href="${ROBINHOOD_TESTNET_EXPLORER}/tx/${safe}" target="_blank" rel="noopener noreferrer">${shortHex(safe, 12, 8)}</a>`;
+}
+
+// --- Local storage helpers for friendly testnet bid labels & ciphertext fallback ---
+function bidMetaKey(clearing: Address, aId: bigint, bidId: number): string {
+  return `bas3d_clear_bid_${CHAIN_ID}_${clearing.toLowerCase()}_${aId}_${bidId}`;
+}
+
+function saveBidMeta(
+  clearing: Address,
+  aId: bigint,
+  bidId: number,
+  meta: { label: string; ciphertext: Hex; isGriefer?: boolean },
+): void {
+  try {
+    window.localStorage.setItem(bidMetaKey(clearing, aId, bidId), JSON.stringify(meta));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function loadBidMeta(
+  clearing: Address,
+  aId: bigint,
+  bidId: number,
+): { label?: string; ciphertext?: Hex; isGriefer?: boolean } | null {
+  try {
+    const raw = window.localStorage.getItem(bidMetaKey(clearing, aId, bidId));
+    if (!raw) return null;
+    return JSON.parse(raw) as { label?: string; ciphertext?: Hex; isGriefer?: boolean };
+  } catch {
+    return null;
+  }
+}
+
 // --- Application State ---
 let committee: ThresholdCommittee;
 let clearingAddress: Address = DEFAULT_CLEARING_ADDRESS;
@@ -170,13 +536,97 @@ let executionMode: 'sim' | 'testnet' = 'sim';
 let connectedWallet: Address | null = null;
 let selectedNodeIndices = new Set<number>();
 
-let entries: UiBidEntry[] = [];
-let unsealedKey: Hex | null = null;
-let tieBreakSeed: Hex | null = null;
-let lastUnsealMs = 0;
-let lastClearMs = 0;
-let solution: ClearingSolution | null = null;
+// Browser Simulation State
+let simEntries: UiBidEntry[] = [];
+let simUnsealedKey: Hex | null = null;
+let simTieBreakSeed: Hex | null = null;
+let simLastUnsealMs = 0;
+let simLastClearMs = 0;
+let simSolution: ClearingSolution | null = null;
+
+// Live Robinhood Testnet State
+const rpcClient = createPublicClient({
+  transport: http(ROBINHOOD_TESTNET_RPC, { timeout: 12_000 }),
+});
+
+let testnetState: TestnetState = {
+  loading: false,
+  error: null,
+  currentBlock: 0n,
+  latestBlockTimestamp: 0n,
+  nextAuctionId: 0n,
+  marginVault: DEFAULT_MARGIN_VAULT_ADDRESS,
+  auction: null,
+  proposal: null,
+  onChainIdentity: null,
+  entries: [],
+  solution: null,
+  unsealGasUsed: null,
+  walletTusdg: null,
+  walletMargin: null,
+  walletBpreipo: null,
+  txBusy: false,
+  txMessage: null,
+};
+
+let testnetPollTimer: number | null = null;
+let syncInFlight = false;
 let clearedView: 'table' | 'curve' = 'table';
+
+// --- Active Mode Accessors ---
+function activeEntries(): UiBidEntry[] {
+  return executionMode === 'testnet' ? testnetState.entries : simEntries;
+}
+
+function activeSolution(): ClearingSolution | null {
+  return executionMode === 'testnet' ? testnetState.solution : simSolution;
+}
+
+function activeUnsealedKey(): Hex | null {
+  if (executionMode === 'testnet') {
+    const k = testnetState.auction?.decryptionKey;
+    return k && k.length > 2 ? k : null;
+  }
+  return simUnsealedKey;
+}
+
+function activeTieBreakSeed(): Hex | null {
+  if (executionMode === 'testnet') {
+    const s = testnetState.auction?.tieBreakSeed;
+    return s && s !== padHex('0x0', { size: 32 }) ? s : null;
+  }
+  return simTieBreakSeed;
+}
+
+function activeSaleSupply(): bigint {
+  return executionMode === 'testnet' && testnetState.auction && testnetState.auction.state !== 0
+    ? testnetState.auction.saleSupply
+    : SIM_SALE_SUPPLY;
+}
+
+function activeFloorPrice(): bigint {
+  return executionMode === 'testnet' && testnetState.auction && testnetState.auction.state !== 0
+    ? testnetState.auction.floorPrice
+    : SIM_FLOOR_PRICE;
+}
+
+function activeFeeBps(): bigint {
+  return executionMode === 'testnet' && testnetState.auction && testnetState.auction.state !== 0
+    ? BigInt(testnetState.auction.feeBps)
+    : SIM_FEE_BPS;
+}
+
+function activeAutoLpBps(): bigint {
+  return executionMode === 'testnet' && testnetState.auction && testnetState.auction.state !== 0
+    ? BigInt(testnetState.auction.autoLpBps)
+    : SIM_AUTO_LP_BPS;
+}
+
+function activeBondBps(): number {
+  return executionMode === 'testnet' && testnetState.auction && testnetState.auction.state !== 0
+    ? testnetState.auction.bondBps
+    : SIM_BOND_BPS;
+}
 
 function setTamperResult(message: string | null, tone: 'ok' | 'err' = 'ok'): void {
   const el = $('tamper-result');
@@ -189,24 +639,42 @@ function setTamperResult(message: string | null, tone: 'ok' | 'err' = 'ok'): voi
   el.className = `status-toast ${tone}`;
 }
 
-function setTestnetStatus(message: string | null, tone: 'neutral' | 'ok' | 'err' = 'neutral'): void {
+function setTestnetStatus(
+  message: string | null,
+  tone: 'neutral' | 'ok' | 'err' = 'neutral',
+  isHtml = false,
+): void {
   const el = $('testnet-status');
   if (!message) {
     el.className = 'status-toast hidden';
     el.textContent = '';
     return;
   }
-  el.textContent = message;
+  if (isHtml) {
+    el.innerHTML = message;
+  } else {
+    el.textContent = message;
+  }
   el.className = 'status-toast' + (tone === 'ok' ? ' ok' : tone === 'err' ? ' err' : '');
 }
 
 function recomputeIdentity(): void {
-  auctionIdentity = computeAuctionIdentity({
-    chainId: CHAIN_ID,
-    clearingAddress,
-    auctionId,
-    closeBlock: CLOSE_BLOCK,
-  });
+  if (executionMode === 'testnet' && testnetState.onChainIdentity) {
+    auctionIdentity = testnetState.onChainIdentity;
+  } else {
+    const closeBlk =
+      executionMode === 'testnet' && testnetState.auction && testnetState.auction.state !== 0
+        ? testnetState.auction.closeBlock
+        : executionMode === 'testnet' && testnetState.currentBlock > 0n
+          ? testnetState.currentBlock + TESTNET_DEFAULT_DURATION_BLOCKS
+          : SIM_CLOSE_BLOCK;
+    auctionIdentity = computeAuctionIdentity({
+      chainId: CHAIN_ID,
+      clearingAddress,
+      auctionId,
+      closeBlock: closeBlk,
+    });
+  }
   $('tele-identity').textContent = auctionIdentity;
   $('tele-pk2').textContent = committee.masterPublicKey;
 }
@@ -281,7 +749,8 @@ function scheduleDraftCiphertextPreview(): void {
   }, 90);
 }
 
-function addEncryptedBid(params: {
+// --- Browser Simulation Mode Logic ---
+function addSimulatedBid(params: {
   label: string;
   bidder: Address;
   maxPriceUsdg: bigint;
@@ -293,7 +762,7 @@ function addEncryptedBid(params: {
   precomputed?: { ciphertext: Hex; encryptMs: number };
   updatePreviewBox?: boolean;
 }): UiBidEntry {
-  const bidId = entries.length;
+  const bidId = simEntries.length;
   let ciphertext: Hex;
   let encryptMs: number;
 
@@ -341,7 +810,7 @@ function addEncryptedBid(params: {
     isGrieferInjected: Boolean(params.tamper),
   };
 
-  entries.push(entry);
+  simEntries.push(entry);
 
   if (params.updatePreviewBox) {
     $('last-ct-box').classList.remove('hidden');
@@ -353,7 +822,7 @@ function addEncryptedBid(params: {
 }
 
 function loadInstitutionalPreset(): void {
-  resetAuction(false);
+  resetSimAuction(false);
 
   const specs = [
     {
@@ -408,7 +877,7 @@ function loadInstitutionalPreset(): void {
   ];
 
   specs.forEach((s, idx) => {
-    addEncryptedBid({
+    addSimulatedBid({
       label: s.label,
       bidder: s.addr,
       maxPriceUsdg: s.maxPrice,
@@ -424,13 +893,13 @@ function loadInstitutionalPreset(): void {
   updateDraftCiphertextPreview();
 }
 
-function resetAuction(clearSigners = false): void {
-  entries = [];
-  unsealedKey = null;
-  tieBreakSeed = null;
-  lastUnsealMs = 0;
-  lastClearMs = 0;
-  solution = null;
+function resetSimAuction(clearSigners = false): void {
+  simEntries = [];
+  simUnsealedKey = null;
+  simTieBreakSeed = null;
+  simLastUnsealMs = 0;
+  simLastClearMs = 0;
+  simSolution = null;
   clearedView = 'table';
   if (clearSigners) {
     selectedNodeIndices = new Set<number>();
@@ -442,13 +911,7 @@ function resetAuction(clearSigners = false): void {
   }
 }
 
-function runUnsealAndClear(): void {
-  if (entries.length === 0 || selectedNodeIndices.size < committee.threshold) {
-    return;
-  }
-
-  const wasOpen = !solution;
-  const tUnseal0 = performance.now();
+function computeAggregatedCommitteeKey(identity: Hex) {
   const chosenShares = [...selectedNodeIndices]
     .sort((a, b) => a - b)
     .map((idx) => {
@@ -457,38 +920,48 @@ function runUnsealAndClear(): void {
       return share;
     });
 
-  const partials = chosenShares.map((s) => producePartialDecryptionKey(s, auctionIdentity));
+  const partials = chosenShares.map((s) => producePartialDecryptionKey(s, identity));
   for (const p of partials) {
     const share = committee.shares[p.index - 1];
-    if (!share || !verifyPartialDecryptionKey(p, auctionIdentity, share.publicKey)) {
-      return;
+    if (!share || !verifyPartialDecryptionKey(p, identity, share.publicKey)) {
+      throw new Error(`Partial verification failed for node #${p.index}`);
     }
   }
 
-  const aggregated = aggregateDecryptionKey({
-    identity: auctionIdentity,
+  return aggregateDecryptionKey({
+    identity,
     partials,
     threshold: committee.threshold,
     masterPublicKey: committee.masterPublicKey,
   });
-  lastUnsealMs = performance.now() - tUnseal0;
+}
+
+function runSimUnsealAndClear(): void {
+  if (simEntries.length === 0 || selectedNodeIndices.size < committee.threshold) {
+    return;
+  }
+
+  const wasOpen = !simSolution;
+  const tUnseal0 = performance.now();
+  const aggregated = computeAggregatedCommitteeKey(auctionIdentity);
+  simLastUnsealMs = performance.now() - tUnseal0;
 
   const tClear0 = performance.now();
-  solution = solveUniformClearing({
+  simSolution = solveUniformClearing({
     config: {
       auctionId,
-      saleSupply: SALE_SUPPLY,
-      floorPrice: FLOOR_PRICE,
-      bondBps: BOND_BPS,
+      saleSupply: SIM_SALE_SUPPLY,
+      floorPrice: SIM_FLOOR_PRICE,
+      bondBps: SIM_BOND_BPS,
     },
-    bids: entries.map((e) => e.bid),
+    bids: simEntries.map((e) => e.bid),
     decryptionKey: aggregated.decryptionKey,
     tieBreakSeed: aggregated.tieBreakSeed,
   });
-  lastClearMs = performance.now() - tClear0;
+  simLastClearMs = performance.now() - tClear0;
 
-  unsealedKey = aggregated.decryptionKey;
-  tieBreakSeed = aggregated.tieBreakSeed;
+  simUnsealedKey = aggregated.decryptionKey;
+  simTieBreakSeed = aggregated.tieBreakSeed;
   if (wasOpen) {
     clearedView = 'table';
   }
@@ -497,23 +970,24 @@ function runUnsealAndClear(): void {
 }
 
 function runCca2TamperTest(): void {
-  if (!unsealedKey || entries.length === 0) return;
-  const target = entries.find((e) => !e.isGrieferInjected) ?? entries[0];
+  const key = activeUnsealedKey();
+  const list = activeEntries();
+  if (!key || list.length === 0) return;
+  const target = list.find((e) => !e.isGrieferInjected) ?? list[0];
   if (!target) return;
 
   const raw = hexToBytes(target.bid.ciphertext);
-  // Flip 1 bit in the W ciphertext body
   raw[130] = (raw[130] ?? 0) ^ 0x01;
   const mutated = bytesToHex(raw);
 
   const decrypted = decryptBid({
     ciphertext: mutated,
-    decryptionKey: unsealedKey,
+    decryptionKey: key,
   });
 
   if (!decrypted.ok) {
     setTamperResult(
-      `CCA2 passed: 1-bit flip in Bid #${target.bid.bidId} failed FO verification (${decrypted.reason}). 2% bond slashable.`,
+      `CCA2 passed: 1-bit flip in Bid #${target.bid.bidId} failed FO verification (${decrypted.reason}). ${activeBondBps() / 100}% bond slashable.`,
       'ok',
     );
   } else {
@@ -521,70 +995,1048 @@ function runCca2TamperTest(): void {
   }
 }
 
-// --- Live Robinhood Testnet Wallet Actions ---
-async function connectWallet(): Promise<void> {
-  if (!window.ethereum) {
-    setTestnetStatus('No EIP-1193 wallet detected in browser. Use Browser BLS12-381 mode or open in a wallet-enabled browser.', 'err');
-    return;
-  }
+// --- Live Robinhood Testnet RPC & Wallet Helpers ---
+async function readContractWithFallback<T>(fn: (client: ReturnType<typeof createPublicClient>) => Promise<T>): Promise<T> {
   try {
-    const accounts = (await window.ethereum.request({ method: 'eth_requestAccounts' })) as string[];
-    const first = accounts[0];
-    if (!first) return;
-    connectedWallet = getAddress(first);
-
-    try {
-      await window.ethereum.request({
-        method: 'wallet_switchEthereumChain',
-        params: [{ chainId: '0xb626' }],
-      });
-    } catch {
-      // User may not have Robinhood Testnet configured yet
+    return await fn(rpcClient);
+  } catch (rpcErr) {
+    if (window.ethereum) {
+      const chainIdHex = (await window.ethereum.request({ method: 'eth_chainId' }).catch(() => '')) as string;
+      if (chainIdHex.toLowerCase() === CHAIN_ID_HEX) {
+        const walletClient = createPublicClient({ transport: custom(window.ethereum) });
+        return await fn(walletClient);
+      }
     }
-
-    $('connect-wallet-btn').textContent = shortHex(connectedWallet, 6, 4);
-    setTestnetStatus(`Wallet ${shortHex(connectedWallet, 6, 4)} connected for Robinhood Testnet.`, 'ok');
-  } catch (err) {
-    setTestnetStatus(`Wallet connection cancelled: ${(err as Error).message}`, 'err');
+    throw rpcErr;
   }
 }
 
-async function broadcastTestnetBid(entry: UiBidEntry): Promise<void> {
-  if (!window.ethereum || !connectedWallet) {
-    setTestnetStatus('Connect your wallet first to broadcast to Robinhood Testnet. Bid was still encrypted locally.', 'neutral');
-    return;
+async function ensureTestnetWalletReady(): Promise<Address> {
+  if (!window.ethereum) {
+    throw new Error('No EIP-1193 wallet detected. Install MetaMask or Rabby, or switch to Browser BLS12-381 mode.');
   }
-  const fnName = entry.bid.fromMargin ? 'submitSealedBidFromMargin' : 'submitSealedBid';
-  const data = encodeFunctionData({
-    abi: SEALED_BID_CLEARING_ABI,
-    functionName: fnName,
-    args: [auctionId, entry.bid.escrowAmount, entry.bid.ciphertext],
-  });
+
+  if (!connectedWallet) {
+    const accounts = (await window.ethereum.request({ method: 'eth_requestAccounts' })) as string[];
+    const first = accounts[0];
+    if (!first) throw new Error('No wallet account authorized.');
+    connectedWallet = getAddress(first);
+    $('connect-wallet-btn').textContent = shortHex(connectedWallet, 6, 4);
+  }
+
+  const currentChain = (await window.ethereum.request({ method: 'eth_chainId' })) as string;
+  if (currentChain.toLowerCase() !== CHAIN_ID_HEX) {
+    try {
+      await window.ethereum.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: CHAIN_ID_HEX }],
+      });
+    } catch (switchErr) {
+      const code = (switchErr as { code?: number })?.code;
+      if (code === 4902) {
+        await window.ethereum.request({
+          method: 'wallet_addEthereumChain',
+          params: [
+            {
+              chainId: CHAIN_ID_HEX,
+              chainName: 'Robinhood Chain Testnet',
+              nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+              rpcUrls: [ROBINHOOD_TESTNET_RPC],
+              blockExplorerUrls: [ROBINHOOD_TESTNET_EXPLORER],
+            },
+          ],
+        });
+      } else {
+        throw new Error('Please switch your wallet to Robinhood Chain Testnet (Chain ID 46630).');
+      }
+    }
+  }
+
+  return connectedWallet;
+}
+
+interface RawTxReceipt {
+  status: string;
+  gasUsed?: string;
+  transactionHash: string;
+  logs?: Array<{ address: string; topics: Hex[]; data: Hex }>;
+}
+
+async function waitForReceipt(txHash: Hex): Promise<RawTxReceipt> {
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    let receipt: RawTxReceipt | null = null;
+    if (window.ethereum) {
+      try {
+        receipt = (await window.ethereum.request({
+          method: 'eth_getTransactionReceipt',
+          params: [txHash],
+        })) as RawTxReceipt | null;
+      } catch {
+        // Fallback to HTTP RPC
+      }
+    }
+    if (!receipt) {
+      try {
+        const viemReceipt = await rpcClient.getTransactionReceipt({ hash: txHash });
+        receipt = {
+          status: viemReceipt.status === 'success' ? '0x1' : '0x0',
+          gasUsed: `0x${viemReceipt.gasUsed.toString(16)}`,
+          transactionHash: viemReceipt.transactionHash,
+          logs: viemReceipt.logs.map((l) => ({
+            address: l.address,
+            topics: [...l.topics] as Hex[],
+            data: l.data,
+          })),
+        };
+      } catch {
+        // Not mined yet
+      }
+    }
+
+    if (receipt) {
+      if (receipt.status !== '0x1') {
+        throw new Error(`Transaction reverted on-chain (${shortHex(txHash, 12, 8)}).`);
+      }
+      return receipt;
+    }
+    await sleep(900);
+  }
+  throw new Error(`Timed out waiting for receipt (${shortHex(txHash, 12, 8)}). Click Refresh shortly.`);
+}
+
+async function sendWalletTxAndWait(params: {
+  to: Address;
+  data: Hex;
+  stepLabel: string;
+}): Promise<{ txHash: Hex; receipt: RawTxReceipt }> {
+  const from = await ensureTestnetWalletReady();
+  testnetState.txMessage = `${params.stepLabel}: sign in wallet...`;
+  setTestnetStatus(`${params.stepLabel}: waiting for wallet signature...`, 'neutral');
+  renderTestnetControls();
+
+  const txHash = (await window.ethereum!.request({
+    method: 'eth_sendTransaction',
+    params: [{ from, to: params.to, data: params.data }],
+  })) as Hex;
+
+  testnetState.txMessage = `${params.stepLabel}: confirming...`;
+  setTestnetStatus(
+    `${escapeHtml(params.stepLabel)}: confirming ${txLinkHtml(txHash)} on Robinhood Testnet...`,
+    'neutral',
+    true,
+  );
+  renderTestnetControls();
+
+  const receipt = await waitForReceipt(txHash);
+  return { txHash, receipt };
+}
+
+async function runLockedTestnetTx(fn: () => Promise<void>): Promise<void> {
+  if (testnetState.txBusy) return;
+  testnetState.txBusy = true;
+  testnetState.txMessage = 'Preparing transaction...';
+  renderAll();
   try {
-    const txHash = (await window.ethereum.request({
-      method: 'eth_sendTransaction',
-      params: [{ from: connectedWallet, to: clearingAddress, data }],
-    })) as string;
-    setTestnetStatus(`Broadcast ${fnName} to Robinhood Testnet! Tx: ${shortHex(txHash, 14, 10)}`, 'ok');
+    await fn();
   } catch (err) {
-    setTestnetStatus(`Testnet tx not sent (${(err as Error).message}). Ciphertext remains committed locally.`, 'err');
+    setTestnetStatus(formatErr(err), 'err');
+  } finally {
+    testnetState.txBusy = false;
+    testnetState.txMessage = null;
+    renderAll();
+  }
+}
+
+async function connectWallet(): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const addr = await ensureTestnetWalletReady();
+    $('connect-wallet-btn').textContent = shortHex(addr, 6, 4);
+    setTestnetStatus(`Connected ${shortHex(addr, 6, 4)} on Robinhood Chain Testnet (46630).`, 'ok');
+    await syncTestnetState({ autoSelectLatest: true });
+  });
+}
+
+async function fetchSealedBidLogs(
+  clearing: Address,
+  targetAuctionId: bigint,
+  fromBlock: bigint,
+  toBlock: bigint,
+): Promise<Map<number, { bidder: Address; escrowAmount: bigint; fromMargin: boolean; ciphertextHash: Hex; ciphertext: Hex }>> {
+  const map = new Map<
+    number,
+    { bidder: Address; escrowAmount: bigint; fromMargin: boolean; ciphertextHash: Hex; ciphertext: Hex }
+  >();
+  if (toBlock < fromBlock) return map;
+
+  const start = fromBlock > 5n ? fromBlock - 5n : 0n;
+  let cursor = start;
+  const maxEnd = toBlock;
+
+  while (cursor <= maxEnd) {
+    const chunkEnd = cursor + LOG_CHUNK_SIZE - 1n < maxEnd ? cursor + LOG_CHUNK_SIZE - 1n : maxEnd;
+    try {
+      const logs = await readContractWithFallback((client) =>
+        client.getLogs({
+          address: clearing,
+          event: SEALED_BID_SUBMITTED_EVENT,
+          args: { auctionId: targetAuctionId },
+          fromBlock: cursor,
+          toBlock: chunkEnd,
+        }),
+      );
+      for (const log of logs) {
+        const args = log.args;
+        if (
+          args.bidId !== undefined &&
+          args.bidder &&
+          args.escrowAmount !== undefined &&
+          args.fromMargin !== undefined &&
+          args.ciphertextHash &&
+          args.ciphertext
+        ) {
+          map.set(Number(args.bidId), {
+            bidder: getAddress(args.bidder),
+            escrowAmount: args.escrowAmount,
+            fromMargin: args.fromMargin,
+            ciphertextHash: args.ciphertextHash,
+            ciphertext: args.ciphertext,
+          });
+        }
+      }
+    } catch {
+      // Ignore individual chunk errors; fallback reads contract bids() mapping + local cache
+    }
+    cursor = chunkEnd + 1n;
+  }
+
+  return map;
+}
+
+async function syncTestnetState(options?: { autoSelectLatest?: boolean; silent?: boolean }): Promise<void> {
+  if (syncInFlight) return;
+  syncInFlight = true;
+  if (!options?.silent) {
+    testnetState.loading = true;
+    renderTestnetControls();
+  }
+
+  try {
+    const [currentBlock, nextId, marginVault, latestBlock] = await Promise.all([
+      readContractWithFallback((c) =>
+        c.readContract({
+          address: clearingAddress,
+          abi: SEALED_BID_CLEARING_ABI,
+          functionName: 'currentBlockNumber',
+        }),
+      ),
+      readContractWithFallback((c) =>
+        c.readContract({
+          address: clearingAddress,
+          abi: SEALED_BID_CLEARING_ABI,
+          functionName: 'nextAuctionId',
+        }),
+      ),
+      readContractWithFallback((c) =>
+        c.readContract({
+          address: clearingAddress,
+          abi: SEALED_BID_CLEARING_ABI,
+          functionName: 'MARGIN_VAULT',
+        }),
+      ),
+      readContractWithFallback((c) => c.getBlock({ blockTag: 'latest' })).catch(() => null),
+    ]);
+
+    testnetState.currentBlock = currentBlock;
+    testnetState.latestBlockTimestamp = latestBlock?.timestamp ?? BigInt(Math.floor(Date.now() / 1000));
+    testnetState.nextAuctionId = nextId;
+    testnetState.marginVault = getAddress(marginVault);
+
+    if (options?.autoSelectLatest && nextId > 0n) {
+      auctionId = nextId;
+      ($('testnet-auction-id') as HTMLInputElement).value = String(auctionId);
+    }
+
+    const rawAuction = await readContractWithFallback((c) =>
+      c.readContract({
+        address: clearingAddress,
+        abi: SEALED_BID_CLEARING_ABI,
+        functionName: 'getAuction',
+        args: [auctionId],
+      }),
+    );
+
+    const auction: OnChainAuction = {
+      issuer: getAddress(rawAuction.issuer),
+      saleToken: getAddress(rawAuction.saleToken),
+      paymentToken: getAddress(rawAuction.paymentToken),
+      complianceHook: getAddress(rawAuction.complianceHook),
+      autoLpRecipient: getAddress(rawAuction.autoLpRecipient),
+      saleSupply: rawAuction.saleSupply,
+      floorPrice: rawAuction.floorPrice,
+      minEscrow: rawAuction.minEscrow,
+      keeperBond: rawAuction.keeperBond,
+      totalEscrowed: rawAuction.totalEscrowed,
+      openBlock: rawAuction.openBlock,
+      closeBlock: rawAuction.closeBlock,
+      unsealTimeoutBlocks: rawAuction.unsealTimeoutBlocks,
+      challengePeriod: Number(rawAuction.challengePeriod),
+      bidCount: Number(rawAuction.bidCount),
+      bondBps: Number(rawAuction.bondBps),
+      feeBps: Number(rawAuction.feeBps),
+      autoLpBps: Number(rawAuction.autoLpBps),
+      state: Number(rawAuction.state),
+      bidsRoot: rawAuction.bidsRoot,
+      tieBreakSeed: rawAuction.tieBreakSeed,
+      decryptionKey: rawAuction.decryptionKey,
+    };
+
+    testnetState.auction = auction.state === 0 ? null : auction;
+
+    if (auction.state !== 0) {
+      const [identityHex, proposalTuple] = await Promise.all([
+        readContractWithFallback((c) =>
+          c.readContract({
+            address: clearingAddress,
+            abi: SEALED_BID_CLEARING_ABI,
+            functionName: 'computeAuctionIdentity',
+            args: [auctionId],
+          }),
+        ),
+        auction.state >= 3
+          ? readContractWithFallback((c) =>
+              c.readContract({
+                address: clearingAddress,
+                abi: SEALED_BID_CLEARING_ABI,
+                functionName: 'proposals',
+                args: [auctionId],
+              }),
+            )
+          : Promise.resolve(null),
+      ]);
+
+      testnetState.onChainIdentity = identityHex;
+      testnetState.proposal = proposalTuple
+        ? {
+            keeper: getAddress(proposalTuple[0]),
+            proposedAt: proposalTuple[1],
+            clearingPrice: proposalTuple[2],
+            totalTokensAllocated: proposalTuple[3],
+            totalPaymentCollected: proposalTuple[4],
+            totalSlashedBonds: proposalTuple[5],
+            allocationsRoot: proposalTuple[6],
+          }
+        : null;
+
+      // Load real bids from chain events + bids() mapping
+      const onChainEntries: UiBidEntry[] = [];
+      if (auction.bidCount > 0) {
+        const logUpper = currentBlock < auction.closeBlock + 20n ? currentBlock : auction.closeBlock + 20n;
+        const logMap = await fetchSealedBidLogs(clearingAddress, auctionId, auction.openBlock, logUpper);
+
+        const bidRecordPromises = Array.from({ length: auction.bidCount }, (_, i) =>
+          readContractWithFallback((c) =>
+            c.readContract({
+              address: clearingAddress,
+              abi: SEALED_BID_CLEARING_ABI,
+              functionName: 'bids',
+              args: [auctionId, i],
+            }),
+          ),
+        );
+        const bidRecords = await Promise.all(bidRecordPromises);
+
+        for (let i = 0; i < auction.bidCount; i++) {
+          const rec = bidRecords[i]!;
+          const logHit = logMap.get(i);
+          const meta = loadBidMeta(clearingAddress, auctionId, i);
+          const bidder = getAddress(rec[0]);
+          const escrowAmount = rec[1];
+          const fromMargin = rec[2];
+          const claimed = rec[3];
+          const ciphertextHash = rec[4];
+          const ciphertext = (logHit?.ciphertext ?? meta?.ciphertext ?? ('0x' as Hex)) as Hex;
+
+          const isYou = connectedWallet && bidder.toLowerCase() === connectedWallet.toLowerCase();
+          const label = meta?.label ?? (isYou ? `Your Wallet (${shortHex(bidder, 6, 4)})` : `Bidder ${shortHex(bidder, 6, 4)}`);
+
+          onChainEntries.push({
+            bid: {
+              bidId: i,
+              bidder,
+              escrowAmount,
+              fromMargin,
+              ciphertext,
+            },
+            label,
+            ciphertextHash,
+            encryptMs: 0,
+            isGrieferInjected: Boolean(meta?.isGriefer),
+            claimed,
+          });
+        }
+      }
+      testnetState.entries = onChainEntries;
+
+      // If unsealed / proposed / finalized on-chain, solve deterministically from on-chain key
+      if (auction.state >= 2 && auction.state <= 4 && auction.decryptionKey && auction.decryptionKey.length > 2) {
+        const allCiphertextsPresent = onChainEntries.every((e) => e.bid.ciphertext.length >= 450);
+        if (allCiphertextsPresent) {
+          testnetState.solution = solveUniformClearing({
+            config: {
+              auctionId,
+              saleSupply: auction.saleSupply,
+              floorPrice: auction.floorPrice,
+              bondBps: auction.bondBps,
+            },
+            bids: onChainEntries.map((e) => e.bid),
+            decryptionKey: auction.decryptionKey,
+            tieBreakSeed: auction.tieBreakSeed,
+          });
+        } else {
+          testnetState.solution = null;
+        }
+      } else {
+        testnetState.solution = null;
+      }
+    } else {
+      testnetState.onChainIdentity = null;
+      testnetState.proposal = null;
+      testnetState.entries = [];
+      testnetState.solution = null;
+    }
+
+    // Fetch wallet balances if connected
+    const paymentToken = auction.state !== 0 ? auction.paymentToken : DEFAULT_TUSDG_ADDRESS;
+    const saleToken = auction.state !== 0 ? auction.saleToken : DEFAULT_BPREIPO_ADDRESS;
+
+    if (connectedWallet) {
+      const [tusdgBal, marginBal, bpreipoBal] = await Promise.all([
+        readContractWithFallback((c) =>
+          c.readContract({
+            address: paymentToken,
+            abi: ERC20_ABI,
+            functionName: 'balanceOf',
+            args: [connectedWallet!],
+          }),
+        ).catch(() => null),
+        readContractWithFallback((c) =>
+          c.readContract({
+            address: testnetState.marginVault,
+            abi: MARGIN_VAULT_ABI,
+            functionName: 'availableBalance',
+            args: [connectedWallet!, paymentToken],
+          }),
+        ).catch(() => null),
+        readContractWithFallback((c) =>
+          c.readContract({
+            address: saleToken,
+            abi: ERC20_ABI,
+            functionName: 'balanceOf',
+            args: [connectedWallet!],
+          }),
+        ).catch(() => null),
+      ]);
+      testnetState.walletTusdg = tusdgBal;
+      testnetState.walletMargin = marginBal;
+      testnetState.walletBpreipo = bpreipoBal;
+    } else {
+      testnetState.walletTusdg = null;
+      testnetState.walletMargin = null;
+      testnetState.walletBpreipo = null;
+    }
+
+    testnetState.error = null;
+  } catch (err) {
+    testnetState.error = formatErr(err);
+    if (!options?.silent) {
+      setTestnetStatus(`RPC read error: ${testnetState.error}`, 'err');
+    }
+  } finally {
+    testnetState.loading = false;
+    syncInFlight = false;
+    if (executionMode === 'testnet') {
+      const prevIdentity = auctionIdentity;
+      recomputeIdentity();
+      if (prevIdentity !== auctionIdentity) {
+        updateDraftCiphertextPreview();
+      }
+      renderAll();
+    }
+  }
+}
+
+async function mintTestnetUsdg(): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const paymentToken = testnetState.auction?.paymentToken ?? DEFAULT_TUSDG_ADDRESS;
+    const mintAmount = 10_000_000n * USDG;
+    const data = encodeFunctionData({
+      abi: ERC20_ABI,
+      functionName: 'faucet',
+      args: [mintAmount],
+    });
+    const { txHash } = await sendWalletTxAndWait({
+      to: paymentToken,
+      data,
+      stepLabel: 'Mint 10M tUSDG',
+    });
+    setTestnetStatus(`Minted 10,000,000 tUSDG! Tx: ${txLinkHtml(txHash)}`, 'ok', true);
+    await syncTestnetState();
+  });
+}
+
+async function createTestnetAuction(): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const wallet = await ensureTestnetWalletReady();
+    const saleToken = DEFAULT_BPREIPO_ADDRESS;
+    const paymentToken = DEFAULT_TUSDG_ADDRESS;
+
+    const [bal, curBlock] = await Promise.all([
+      readContractWithFallback((c) =>
+        c.readContract({
+          address: saleToken,
+          abi: ERC20_ABI,
+          functionName: 'balanceOf',
+          args: [wallet],
+        }),
+      ),
+      readContractWithFallback((c) =>
+        c.readContract({
+          address: clearingAddress,
+          abi: SEALED_BID_CLEARING_ABI,
+          functionName: 'currentBlockNumber',
+        }),
+      ),
+    ]);
+
+    if (bal === 0n) {
+      throw new Error(
+        `Wallet ${shortHex(wallet, 6, 4)} holds 0 bPREIPO (${shortHex(saleToken, 8, 6)}). Switch to the deployer wallet holding bPREIPO, or select an existing open Auction ID.`,
+      );
+    }
+
+    const saleSupply = bal >= 1_000_000n * TOKEN ? 1_000_000n * TOKEN : bal;
+
+    const allowance = await readContractWithFallback((c) =>
+      c.readContract({
+        address: saleToken,
+        abi: ERC20_ABI,
+        functionName: 'allowance',
+        args: [wallet, clearingAddress],
+      }),
+    );
+
+    if (allowance < saleSupply) {
+      const approveData = encodeFunctionData({
+        abi: ERC20_ABI,
+        functionName: 'approve',
+        args: [clearingAddress, saleSupply],
+      });
+      await sendWalletTxAndWait({
+        to: saleToken,
+        data: approveData,
+        stepLabel: `Step 1/2 Approve ${fmtShortTokens(saleSupply)} bPREIPO`,
+      });
+    }
+
+    const openBlock = curBlock;
+    const closeBlock = curBlock + TESTNET_DEFAULT_DURATION_BLOCKS;
+
+    const createData = encodeFunctionData({
+      abi: SEALED_BID_CLEARING_ABI,
+      functionName: 'createAuction',
+      args: [
+        {
+          saleToken,
+          paymentToken,
+          saleSupply,
+          floorPrice: 1n * USDG,
+          minEscrow: 1_000n * USDG,
+          keeperBond: 0n,
+          openBlock,
+          closeBlock,
+          unsealTimeoutBlocks: 100_000n,
+          challengePeriod: 0,
+          bondBps: 200,
+          feeBps: 75,
+          autoLpBps: 2500,
+          autoLpRecipient: wallet,
+          complianceHook: zeroAddress,
+        },
+      ],
+    });
+
+    const { txHash } = await sendWalletTxAndWait({
+      to: clearingAddress,
+      data: createData,
+      stepLabel: 'Create Live Sealed-Bid Auction',
+    });
+
+    const latestId = await readContractWithFallback((c) =>
+      c.readContract({
+        address: clearingAddress,
+        abi: SEALED_BID_CLEARING_ABI,
+        functionName: 'nextAuctionId',
+      }),
+    );
+    if (latestId > 0n) {
+      auctionId = latestId;
+      ($('testnet-auction-id') as HTMLInputElement).value = String(auctionId);
+    }
+    testnetState.unsealGasUsed = null;
+    setTestnetStatus(
+      `Auction #${auctionId} created (${fmtShortTokens(saleSupply)} bPREIPO, open ~60s until L2 block #${closeBlock.toLocaleString('en-US')})! Tx: ${txLinkHtml(txHash)}`,
+      'ok',
+      true,
+    );
+    await syncTestnetState();
+  });
+}
+
+async function submitTestnetBid(params: {
+  label: string;
+  maxPriceUsdg: bigint;
+  quantityTokens: bigint;
+  escrowUsdg: bigint;
+  fromMargin: boolean;
+  tamper?: boolean;
+  precomputed?: { ciphertext: Hex; encryptMs: number };
+}): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const wallet = await ensureTestnetWalletReady();
+    await syncTestnetState({ silent: true });
+
+    const a = testnetState.auction;
+    if (!a || a.state !== 1) {
+      throw new Error(`Auction #${auctionId} is not open on-chain. Create a live auction or select an open Auction ID.`);
+    }
+    if (testnetState.currentBlock < a.openBlock) {
+      throw new Error(
+        `Auction #${auctionId} has not opened yet (opens at L2 block #${a.openBlock.toLocaleString('en-US')}).`,
+      );
+    }
+    if (testnetState.currentBlock >= a.closeBlock) {
+      throw new Error(
+        `Auction #${auctionId} already closed at L2 block #${a.closeBlock.toLocaleString('en-US')}. Unseal it on-chain or create a new auction.`,
+      );
+    }
+    if (params.escrowUsdg < a.minEscrow) {
+      throw new Error(`Escrow must be at least ${fmtUsdg(a.minEscrow)} (auction minEscrow).`);
+    }
+
+    const identity = testnetState.onChainIdentity;
+    if (!identity) {
+      throw new Error('Could not resolve on-chain auctionIdentity.');
+    }
+
+    // Encrypt ciphertext against the exact on-chain auctionIdentity
+    let ciphertext: Hex;
+    let encryptMs: number;
+    if (params.precomputed && !params.tamper) {
+      ciphertext = params.precomputed.ciphertext;
+      encryptMs = params.precomputed.encryptMs;
+    } else {
+      const saltBytes = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+      const t0 = performance.now();
+      const enc = encryptBid({
+        masterPublicKey: committee.masterPublicKey,
+        auctionIdentity: identity,
+        bid: {
+          maxPrice: params.maxPriceUsdg,
+          quantity: params.quantityTokens,
+          salt: saltBytes,
+        },
+      });
+      encryptMs = performance.now() - t0;
+      ciphertext = enc.ciphertext;
+    }
+
+    if (params.tamper) {
+      const raw = hexToBytes(ciphertext);
+      const lastIdx = raw.length - 1;
+      raw[lastIdx] = (raw[lastIdx] ?? 0) ^ 0xff;
+      ciphertext = bytesToHex(raw);
+    }
+
+    // Ensure tUSDG balance + approval (+ MarginVault deposit if fromMargin)
+    const paymentToken = a.paymentToken;
+    const vaultAddr = testnetState.marginVault;
+
+    if (params.fromMargin) {
+      const avail = await readContractWithFallback((c) =>
+        c.readContract({
+          address: vaultAddr,
+          abi: MARGIN_VAULT_ABI,
+          functionName: 'availableBalance',
+          args: [wallet, paymentToken],
+        }),
+      );
+      if (avail < params.escrowUsdg) {
+        const shortfall = params.escrowUsdg - avail;
+        const bal = await readContractWithFallback((c) =>
+          c.readContract({
+            address: paymentToken,
+            abi: ERC20_ABI,
+            functionName: 'balanceOf',
+            args: [wallet],
+          }),
+        );
+        if (bal < shortfall) {
+          throw new Error(
+            `Insufficient tUSDG balance (${fmtUsdg(bal)}). Need ${fmtUsdg(shortfall)} more to fund MarginVault. Click "Mint 10M tUSDG" above.`,
+          );
+        }
+        const vaultAllow = await readContractWithFallback((c) =>
+          c.readContract({
+            address: paymentToken,
+            abi: ERC20_ABI,
+            functionName: 'allowance',
+            args: [wallet, vaultAddr],
+          }),
+        );
+        if (vaultAllow < shortfall) {
+          const approveData = encodeFunctionData({
+            abi: ERC20_ABI,
+            functionName: 'approve',
+            args: [vaultAddr, shortfall],
+          });
+          await sendWalletTxAndWait({
+            to: paymentToken,
+            data: approveData,
+            stepLabel: `Approve ${fmtUsdg(shortfall)} tUSDG for MarginVault`,
+          });
+        }
+        const depositData = encodeFunctionData({
+          abi: MARGIN_VAULT_ABI,
+          functionName: 'deposit',
+          args: [paymentToken, shortfall],
+        });
+        await sendWalletTxAndWait({
+          to: vaultAddr,
+          data: depositData,
+          stepLabel: `Deposit ${fmtUsdg(shortfall)} tUSDG into MarginVault`,
+        });
+      }
+    } else {
+      const bal = await readContractWithFallback((c) =>
+        c.readContract({
+          address: paymentToken,
+          abi: ERC20_ABI,
+          functionName: 'balanceOf',
+          args: [wallet],
+        }),
+      );
+      if (bal < params.escrowUsdg) {
+        throw new Error(
+          `Insufficient tUSDG balance (${fmtUsdg(bal)}). Need ${fmtUsdg(params.escrowUsdg)}. Click "Mint 10M tUSDG" above.`,
+        );
+      }
+      const allow = await readContractWithFallback((c) =>
+        c.readContract({
+          address: paymentToken,
+          abi: ERC20_ABI,
+          functionName: 'allowance',
+          args: [wallet, clearingAddress],
+        }),
+      );
+      if (allow < params.escrowUsdg) {
+        const approveData = encodeFunctionData({
+          abi: ERC20_ABI,
+          functionName: 'approve',
+          args: [clearingAddress, params.escrowUsdg],
+        });
+        await sendWalletTxAndWait({
+          to: paymentToken,
+          data: approveData,
+          stepLabel: `Approve ${fmtUsdg(params.escrowUsdg)} tUSDG`,
+        });
+      }
+    }
+
+    const fnName = params.fromMargin ? 'submitSealedBidFromMargin' : 'submitSealedBid';
+    const bidData = encodeFunctionData({
+      abi: SEALED_BID_CLEARING_ABI,
+      functionName: fnName,
+      args: [auctionId, params.escrowUsdg, ciphertext],
+    });
+
+    const { txHash, receipt } = await sendWalletTxAndWait({
+      to: clearingAddress,
+      data: bidData,
+      stepLabel: `Submit Sealed Bid (${fnName})`,
+    });
+
+    // Extract confirmed bidId from SealedBidSubmitted log to save label/ciphertext metadata
+    let confirmedBidId: number | null = null;
+    for (const log of receipt.logs ?? []) {
+      if (log.address.toLowerCase() !== clearingAddress.toLowerCase()) continue;
+      try {
+        const decoded = decodeEventLog({
+          abi: [SEALED_BID_SUBMITTED_EVENT],
+          data: log.data,
+          topics: log.topics as [Hex, ...Hex[]],
+        });
+        if (decoded.eventName === 'SealedBidSubmitted' && decoded.args.bidId !== undefined) {
+          confirmedBidId = Number(decoded.args.bidId);
+          break;
+        }
+      } catch {
+        // Not SealedBidSubmitted
+      }
+    }
+
+    if (confirmedBidId !== null) {
+      saveBidMeta(clearingAddress, auctionId, confirmedBidId, {
+        label: params.label,
+        ciphertext,
+        isGriefer: Boolean(params.tamper),
+      });
+    }
+
+    $('last-ct-box').classList.remove('hidden');
+    $('last-ct-ms').textContent = `${encryptMs.toFixed(1)} ms`;
+    $('last-ct-hex').textContent = ciphertext;
+
+    setTestnetStatus(
+      `Bid${confirmedBidId !== null ? ` #${confirmedBidId}` : ''} confirmed on Robinhood Testnet! Tx: ${txLinkHtml(txHash)}`,
+      'ok',
+      true,
+    );
+    await syncTestnetState();
+    updateDraftCiphertextPreview();
+  });
+}
+
+async function unsealTestnetAuction(): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const a = testnetState.auction;
+    if (!a || a.state !== 1) {
+      throw new Error('Auction is not in Open state.');
+    }
+    if (testnetState.currentBlock < a.closeBlock) {
+      const rem = a.closeBlock - testnetState.currentBlock;
+      throw new Error(`Cannot unseal before L2 close block #${a.closeBlock.toLocaleString('en-US')} (${rem} blocks remaining).`);
+    }
+    if (selectedNodeIndices.size < committee.threshold) {
+      throw new Error(`Select at least ${committee.threshold} of ${committee.totalNodes} committee signers first.`);
+    }
+    const identity = testnetState.onChainIdentity;
+    if (!identity) {
+      throw new Error('Missing on-chain auctionIdentity.');
+    }
+
+    const aggregated = computeAggregatedCommitteeKey(identity);
+    const data = encodeFunctionData({
+      abi: SEALED_BID_CLEARING_ABI,
+      functionName: 'unsealAuctionWithWitness',
+      args: [auctionId, aggregated.decryptionKey, aggregated.witness.yHi, aggregated.witness.yLo],
+    });
+
+    const { txHash, receipt } = await sendWalletTxAndWait({
+      to: clearingAddress,
+      data,
+      stepLabel: 'Unseal On-Chain (EIP-2537 0x0f)',
+    });
+
+    if (receipt.gasUsed) {
+      testnetState.unsealGasUsed = BigInt(receipt.gasUsed);
+    }
+
+    setTestnetStatus(
+      `Auction #${auctionId} unsealed on-chain via EIP-2537 0x0f (${testnetState.unsealGasUsed ? `${Number(testnetState.unsealGasUsed).toLocaleString('en-US')} gas` : 'verified'})! Tx: ${txLinkHtml(txHash)}`,
+      'ok',
+      true,
+    );
+    await syncTestnetState();
+  });
+}
+
+async function proposeTestnetClearing(): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const wallet = await ensureTestnetWalletReady();
+    const a = testnetState.auction;
+    const sol = testnetState.solution;
+    if (!a || a.state !== 2) {
+      throw new Error('Auction must be Unsealed before proposing clearing.');
+    }
+    if (!sol) {
+      throw new Error('Unable to solve clearing locally (missing ciphertext data).');
+    }
+
+    if (a.keeperBond > 0n) {
+      const allow = await readContractWithFallback((c) =>
+        c.readContract({
+          address: a.paymentToken,
+          abi: ERC20_ABI,
+          functionName: 'allowance',
+          args: [wallet, clearingAddress],
+        }),
+      );
+      if (allow < a.keeperBond) {
+        const approveData = encodeFunctionData({
+          abi: ERC20_ABI,
+          functionName: 'approve',
+          args: [clearingAddress, a.keeperBond],
+        });
+        await sendWalletTxAndWait({
+          to: a.paymentToken,
+          data: approveData,
+          stepLabel: `Approve ${fmtUsdg(a.keeperBond)} Keeper Bond`,
+        });
+      }
+    }
+
+    const data = encodeFunctionData({
+      abi: SEALED_BID_CLEARING_ABI,
+      functionName: 'proposeClearing',
+      args: [
+        auctionId,
+        {
+          clearingPrice: sol.clearingPrice,
+          totalTokensAllocated: sol.totalTokensAllocated,
+          totalPaymentCollected: sol.totalPaymentCollected,
+          totalSlashedBonds: sol.totalSlashedBonds,
+          allocationsRoot: sol.allocationsRoot,
+        },
+      ],
+    });
+
+    const { txHash } = await sendWalletTxAndWait({
+      to: clearingAddress,
+      data,
+      stepLabel: 'Propose Uniform Clearing On-Chain',
+    });
+
+    setTestnetStatus(
+      `Clearing proposed on-chain at ${sol.clearingPrice > 0n ? fmtPrice(sol.clearingPrice) : '$0.00'} USDG! Tx: ${txLinkHtml(txHash)}`,
+      'ok',
+      true,
+    );
+    await syncTestnetState();
+  });
+}
+
+async function finalizeTestnetClearing(): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const a = testnetState.auction;
+    if (!a || a.state !== 3) {
+      throw new Error('Auction must be in Proposed state to finalize.');
+    }
+    const data = encodeFunctionData({
+      abi: SEALED_BID_CLEARING_ABI,
+      functionName: 'finalizeClearing',
+      args: [auctionId],
+    });
+    const { txHash } = await sendWalletTxAndWait({
+      to: clearingAddress,
+      data,
+      stepLabel: 'Finalize Clearing On-Chain',
+    });
+    setTestnetStatus(
+      `Auction #${auctionId} finalized on-chain! Bidders can now claim allocations & refunds. Tx: ${txLinkHtml(txHash)}`,
+      'ok',
+      true,
+    );
+    await syncTestnetState();
+  });
+}
+
+async function claimTestnetAllocation(bidId: number): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const a = testnetState.auction;
+    const sol = testnetState.solution;
+    if (!a || a.state !== 4 || !sol) {
+      throw new Error('Auction must be Finalized on-chain before claiming.');
+    }
+    const o = sol.outcomes[bidId];
+    if (!o) throw new Error(`Missing allocation outcome for Bid #${bidId}.`);
+
+    const data = encodeFunctionData({
+      abi: SEALED_BID_CLEARING_ABI,
+      functionName: 'claimAllocation',
+      args: [
+        {
+          auctionId: o.auctionId,
+          bidId: o.bidId,
+          tokensAllocated: o.tokensAllocated,
+          paymentSpent: o.paymentSpent,
+          bondSlashed: o.bondSlashed,
+          refundAmount: o.refundAmount,
+        },
+        [...o.merkleProof],
+      ],
+    });
+
+    const { txHash } = await sendWalletTxAndWait({
+      to: clearingAddress,
+      data,
+      stepLabel: `Claim Bid #${bidId} On-Chain`,
+    });
+
+    $('proof-modal-backdrop').classList.add('hidden');
+    setTestnetStatus(
+      `Bid #${bidId} claimed on-chain (${fmtTokens(o.tokensAllocated)} bPREIPO, ${fmtUsdg(o.refundAmount)} refund)! Tx: ${txLinkHtml(txHash)}`,
+      'ok',
+      true,
+    );
+    await syncTestnetState();
+  });
+}
+
+async function claimTestnetCancelledRefund(bidId: number): Promise<void> {
+  await runLockedTestnetTx(async () => {
+    const a = testnetState.auction;
+    if (!a || a.state !== 5) {
+      throw new Error('Auction is not cancelled.');
+    }
+    const data = encodeFunctionData({
+      abi: SEALED_BID_CLEARING_ABI,
+      functionName: 'claimCancelledRefund',
+      args: [auctionId, bidId],
+    });
+    const { txHash } = await sendWalletTxAndWait({
+      to: clearingAddress,
+      data,
+      stepLabel: `Claim Cancelled Refund for Bid #${bidId}`,
+    });
+    setTestnetStatus(`Cancelled bid #${bidId} refunded! Tx: ${txLinkHtml(txHash)}`, 'ok', true);
+    await syncTestnetState();
+  });
+}
+
+function startTestnetPolling(): void {
+  stopTestnetPolling();
+  testnetPollTimer = window.setInterval(() => {
+    if (executionMode === 'testnet' && !testnetState.txBusy) {
+      void syncTestnetState({ silent: true });
+    }
+  }, TESTNET_POLL_MS);
+}
+
+function stopTestnetPolling(): void {
+  if (testnetPollTimer !== null) {
+    window.clearInterval(testnetPollTimer);
+    testnetPollTimer = null;
   }
 }
 
 // --- SVG Step Demand Curve ---
 function renderDemandCurve(): void {
-  if (!solution) {
+  const sol = activeSolution();
+  if (!sol) {
     return;
   }
 
-  const validBids = solution.outcomes
+  const saleSupply = activeSaleSupply();
+  const floorPrice = activeFloorPrice();
+
+  const validBids = sol.outcomes
     .filter(
       (o): o is BidAllocationOutcome & { decryptedMaxPrice: bigint; decryptedQuantity: bigint } =>
         o.decryptedMaxPrice !== undefined && o.decryptedQuantity !== undefined && o.status !== 'SLASHED',
     )
     .sort((a, b) => (b.decryptedMaxPrice > a.decryptedMaxPrice ? 1 : b.decryptedMaxPrice < a.decryptedMaxPrice ? -1 : 0));
 
-  // Aggregate by price level descending
   const priceLevels: Array<{ price: number; qty: number }> = [];
   for (const b of validBids) {
     const p = Number(b.decryptedMaxPrice) / 1e6;
@@ -597,14 +2049,15 @@ function renderDemandCurve(): void {
     }
   }
 
-  const supplyM = Number(SALE_SUPPLY / TOKEN);
+  const supplyN = Math.max(1, Number(saleSupply / TOKEN));
   const totalDemand = priceLevels.reduce((s, l) => s + l.qty, 0);
-  const maxQ = Math.max(supplyM * 1.45, totalDemand * 1.08, 1);
+  const maxQ = Math.max(supplyN * 1.45, totalDemand * 1.08, 1);
   const maxP = Math.max(3.5, ...priceLevels.map((l) => l.price * 1.15));
-  const clearingP = Number(solution.clearingPrice) / 1e6;
+  const clearingP = Number(sol.clearingPrice) / 1e6;
 
+  $('curve-title').textContent = `Step Demand Curve vs. ${fmtShortTokens(saleSupply)} Fixed Supply`;
   $('curve-summary').textContent =
-    `Clearing P* = ${fmtPrice(solution.clearingPrice)} · Allocated ${fmtTokens(solution.totalTokensAllocated)} / ${fmtTokens(SALE_SUPPLY)} bPREIPO`;
+    `Clearing P* = ${fmtPrice(sol.clearingPrice)} · Allocated ${fmtTokens(sol.totalTokensAllocated)} / ${fmtTokens(saleSupply)} bPREIPO`;
 
   const W = 680;
   const H = 248;
@@ -618,7 +2071,6 @@ function renderDemandCurve(): void {
   const xOf = (q: number) => padL + (q / maxQ) * plotW;
   const yOf = (p: number) => padT + plotH - (p / maxP) * plotH;
 
-  // Build step path
   let cumQ = 0;
   let stepPath = '';
   let fillPath = '';
@@ -637,12 +2089,17 @@ function renderDemandCurve(): void {
     fillPath = `${stepPath} L ${xOf(0).toFixed(1)} ${baseY.toFixed(1)} Z`;
   }
 
-  const supplyX = xOf(supplyM);
+  const supplyX = xOf(supplyN);
   const clearY = yOf(clearingP);
-  const floorY = yOf(Number(FLOOR_PRICE) / 1e6);
+  const floorY = yOf(Number(floorPrice) / 1e6);
 
-  const yTicks = [0, 1, 2, 3].filter((t) => t <= maxP);
-  const xTicks = [0, 5_000_000, 10_000_000, 15_000_000].filter((t) => t <= maxQ);
+  const yStep = maxP <= 5 ? 1 : Math.ceil(maxP / 4);
+  const yTicks: number[] = [];
+  for (let t = 0; t <= maxP; t += yStep) yTicks.push(t);
+
+  const xTicks = [0, 0.33, 0.66, 1].map((frac) => Math.round(maxQ * frac));
+  const fmtAxisQ = (q: number) =>
+    q >= 1_000_000 ? `${(q / 1_000_000).toFixed(q % 1_000_000 === 0 ? 0 : 1)}M` : q >= 1_000 ? `${Math.round(q / 1_000)}K` : String(q);
 
   const svg = $('demand-svg');
   svg.innerHTML = `
@@ -658,7 +2115,7 @@ function renderDemandCurve(): void {
       ${xTicks
         .map(
           (t) => `
-        <text x="${xOf(t).toFixed(1)}" y="${H - 24}" text-anchor="middle">${(t / 1_000_000).toFixed(0)}M</text>
+        <text x="${xOf(t).toFixed(1)}" y="${H - 24}" text-anchor="middle">${fmtAxisQ(t)}</text>
       `,
         )
         .join('')}
@@ -668,24 +2125,28 @@ function renderDemandCurve(): void {
     ${fillPath ? `<path d="${fillPath}" fill="var(--cyan-soft)" opacity="0.9" />` : ''}
     ${stepPath ? `<path d="${stepPath}" fill="none" stroke="var(--cyan)" stroke-width="2.2" stroke-linejoin="miter" />` : ''}
 
-    <!-- Floor Price Reference -->
     <line x1="${padL}" y1="${floorY.toFixed(1)}" x2="${W - padR}" y2="${floorY.toFixed(1)}" stroke="var(--border-strong)" stroke-dasharray="3 3" stroke-width="1" />
-    <text x="${padL + 8}" y="${(floorY - 6).toFixed(1)}" text-anchor="start" font-family="var(--font-mono)" font-size="10.5" fill="var(--ink-muted)">Floor $1.00</text>
+    <text x="${padL + 8}" y="${(floorY - 6).toFixed(1)}" text-anchor="start" font-family="var(--font-mono)" font-size="10.5" fill="var(--ink-muted)">Floor ${fmtPrice(floorPrice)}</text>
 
-    <!-- Fixed Supply Vertical Line -->
     <line x1="${supplyX.toFixed(1)}" y1="${padT}" x2="${supplyX.toFixed(1)}" y2="${yOf(0).toFixed(1)}" stroke="var(--ink-secondary)" stroke-dasharray="4 3" stroke-width="1.3" />
-    <text x="${(supplyX + 6).toFixed(1)}" y="${(padT + 12).toFixed(1)}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--ink-secondary)">Supply 10M</text>
+    <text x="${(supplyX + 6).toFixed(1)}" y="${(padT + 12).toFixed(1)}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--ink-secondary)">Supply ${fmtShortTokens(saleSupply)}</text>
 
-    <!-- Uniform Clearing Price Horizontal Line & Intersection -->
-    <line x1="${padL}" y1="${clearY.toFixed(1)}" x2="${supplyX.toFixed(1)}" y2="${clearY.toFixed(1)}" stroke="var(--emerald)" stroke-dasharray="4 3" stroke-width="1.4" />
-    <circle cx="${supplyX.toFixed(1)}" cy="${clearY.toFixed(1)}" r="5" fill="var(--emerald)" stroke="var(--surface)" stroke-width="2" />
-    <rect x="${(supplyX + 8).toFixed(1)}" y="${(clearY - 13).toFixed(1)}" width="132" height="24" rx="5" fill="var(--inset)" stroke="var(--emerald-border)" />
-    <text x="${(supplyX + 15).toFixed(1)}" y="${(clearY + 3).toFixed(1)}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--emerald)">P* = ${fmtPrice(solution.clearingPrice)} USDG</text>
+    ${
+      sol.clearingPrice > 0n
+        ? `
+      <line x1="${padL}" y1="${clearY.toFixed(1)}" x2="${supplyX.toFixed(1)}" y2="${clearY.toFixed(1)}" stroke="var(--emerald)" stroke-dasharray="4 3" stroke-width="1.4" />
+      <circle cx="${supplyX.toFixed(1)}" cy="${clearY.toFixed(1)}" r="5" fill="var(--emerald)" stroke="var(--surface)" stroke-width="2" />
+      <rect x="${Math.min(supplyX + 8, W - 150).toFixed(1)}" y="${(clearY - 13).toFixed(1)}" width="136" height="24" rx="5" fill="var(--inset)" stroke="var(--emerald-border)" />
+      <text x="${Math.min(supplyX + 15, W - 143).toFixed(1)}" y="${(clearY + 3).toFixed(1)}" font-family="var(--font-mono)" font-size="11" font-weight="600" fill="var(--emerald)">P* = ${fmtPrice(sol.clearingPrice)} USDG</text>
+    `
+        : ''
+    }
   `;
 }
 
 // --- Unified Primary Stage Switcher ---
 function renderStageView(): void {
+  const sol = activeSolution();
   const toggle = $('cleared-view-toggle');
   const sub = $('book-panel-sub');
   const tableView = $('stage-table-view');
@@ -693,8 +2154,11 @@ function renderStageView(): void {
   const allocBtn = $('view-alloc-btn');
   const curveBtn = $('view-curve-btn');
 
-  if (!solution) {
-    $('book-panel-title').textContent = 'Live On-Chain Orderbook (What the Sequencer Sees)';
+  if (!sol) {
+    $('book-panel-title').textContent =
+      executionMode === 'testnet'
+        ? `Robinhood Testnet Orderbook (Auction #${auctionId})`
+        : 'Live On-Chain Orderbook (What the Sequencer Sees)';
     sub.textContent = 'Limit prices & quantities are veiled under 224B FO-IBE ciphertexts';
     sub.classList.remove('hidden');
     toggle.classList.add('hidden');
@@ -706,8 +2170,13 @@ function renderStageView(): void {
   sub.classList.add('hidden');
   toggle.classList.remove('hidden');
   const isTable = clearedView === 'table';
+  const aState = executionMode === 'testnet' ? (testnetState.auction?.state ?? 0) : 4;
   $('book-panel-title').textContent = isTable
-    ? 'Cleared Allocations & Merkle Claims'
+    ? executionMode === 'testnet' && aState === 2
+      ? 'Decrypted Clearing Preview (Ready to Propose On-Chain)'
+      : executionMode === 'testnet' && aState === 3
+        ? 'Proposed Allocations (Ready to Finalize On-Chain)'
+        : 'Cleared Allocations & Merkle Claims'
     : 'Demand Curve & Settlement Proceeds';
   tableView.classList.toggle('hidden', !isTable);
   curveView.classList.toggle('hidden', isTable);
@@ -717,7 +2186,42 @@ function renderStageView(): void {
   curveBtn.setAttribute('aria-selected', String(!isTable));
 }
 
-// --- Committee Rendering ---
+// --- Testnet Controls Bar ---
+function renderTestnetControls(): void {
+  const isTestnet = executionMode === 'testnet';
+  $('testnet-bar').classList.toggle('hidden', !isTestnet);
+  $('load-preset-btn').classList.toggle('hidden', isTestnet);
+  $('reset-auction-btn').textContent = isTestnet ? 'Refresh' : 'Reset';
+  $('griefer-submit-btn').textContent = isTestnet
+    ? '+ Broadcast griefer bid'
+    : '+ Inject griefer ciphertext';
+
+  if (!isTestnet) return;
+
+  const countTag = $('testnet-auction-count');
+  countTag.textContent =
+    testnetState.nextAuctionId > 0n
+      ? `${testnetState.nextAuctionId} on-chain`
+      : '0 on-chain';
+
+  const balEl = $('testnet-balances');
+  if (testnetState.loading && testnetState.currentBlock === 0n) {
+    balEl.textContent = 'Syncing live state from Robinhood Chain Testnet (46630)...';
+  } else if (connectedWallet) {
+    const tusdgStr = testnetState.walletTusdg !== null ? fmtTableUsdg(testnetState.walletTusdg) : '...';
+    const marginStr = testnetState.walletMargin !== null ? fmtTableUsdg(testnetState.walletMargin) : '...';
+    const rwaStr = testnetState.walletBpreipo !== null ? fmtShortTokens(testnetState.walletBpreipo) : '...';
+    balEl.textContent = `L2 Block #${testnetState.currentBlock.toLocaleString('en-US')} · tUSDG: ${tusdgStr} · MarginVault: ${marginStr} · bPREIPO: ${rwaStr}`;
+  } else {
+    balEl.textContent = `L2 Block #${testnetState.currentBlock.toLocaleString('en-US')} · Connect wallet to mint tUSDG, bid, unseal & settle on-chain`;
+  }
+
+  ($('mint-tusdg-btn') as HTMLButtonElement).disabled = testnetState.txBusy;
+  ($('create-auction-btn') as HTMLButtonElement).disabled = testnetState.txBusy;
+  ($('refresh-testnet-btn') as HTMLButtonElement).disabled = testnetState.txBusy || testnetState.loading;
+}
+
+// --- Committee & Action Buttons Rendering ---
 function renderCommittee(): void {
   const grid = $('committee-grid');
   grid.innerHTML = committee.shares
@@ -743,8 +2247,8 @@ function renderCommittee(): void {
         selectedNodeIndices.add(idx);
       }
       renderCommittee();
-      if (solution && selectedNodeIndices.size >= committee.threshold) {
-        runUnsealAndClear();
+      if (executionMode === 'sim' && simSolution && selectedNodeIndices.size >= committee.threshold) {
+        runSimUnsealAndClear();
       }
     });
   });
@@ -775,33 +2279,135 @@ function renderCommittee(): void {
   $('hero-quorum-pips').innerHTML = pipsHtml;
 
   const heroBtn = $('unseal-clear-btn') as HTMLButtonElement;
-  heroBtn.disabled = !solution && (!ok || entries.length === 0);
-  ($('encrypt-submit-btn') as HTMLButtonElement).disabled = Boolean(solution);
-  ($('tamper-test-btn') as HTMLButtonElement).disabled = !unsealedKey || entries.length === 0;
+  const bidBtn = $('encrypt-submit-btn') as HTMLButtonElement;
+  const grieferBtn = $('griefer-submit-btn') as HTMLButtonElement;
+  const tamperBtn = $('tamper-test-btn') as HTMLButtonElement;
+
+  if (executionMode === 'sim') {
+    chip.classList.remove('hidden');
+    heroBtn.disabled = !simSolution && (!ok || simEntries.length === 0);
+    bidBtn.disabled = Boolean(simSolution);
+    bidBtn.textContent = 'Encrypt & Add Bid (FO-IBE)';
+    grieferBtn.disabled = Boolean(simSolution);
+    tamperBtn.disabled = !simUnsealedKey || simEntries.length === 0;
+    return;
+  }
+
+  // Testnet mode button state machine
+  const a = testnetState.auction;
+  const busy = testnetState.txBusy;
+  const canBidOnChain = Boolean(
+    a &&
+      a.state === 1 &&
+      testnetState.currentBlock >= a.openBlock &&
+      testnetState.currentBlock < a.closeBlock &&
+      !busy,
+  );
+  bidBtn.disabled = !canBidOnChain;
+  bidBtn.textContent = busy
+    ? testnetState.txMessage ?? 'Sending Transaction...'
+    : 'Encrypt & Broadcast Bid';
+  grieferBtn.disabled = !canBidOnChain;
+  tamperBtn.disabled = !activeUnsealedKey() || testnetState.entries.length === 0;
+
+  if (!a || a.state === 0) {
+    chip.classList.add('hidden');
+    heroBtn.disabled = busy;
+    heroBtn.className = 'btn btn-hero';
+    heroBtn.textContent = busy ? 'Working...' : 'Create Live Auction →';
+    return;
+  }
+
+  if (a.state === 1) {
+    chip.classList.remove('hidden');
+    const blocksLeft = a.closeBlock > testnetState.currentBlock ? a.closeBlock - testnetState.currentBlock : 0n;
+    if (blocksLeft > 0n) {
+      const secsLeft = Math.max(1, Math.round(Number(blocksLeft) * 0.25));
+      heroBtn.disabled = true;
+      heroBtn.className = 'btn btn-hero';
+      heroBtn.textContent = `Closes in ${blocksLeft.toLocaleString('en-US')} blks (~${secsLeft}s)`;
+    } else {
+      heroBtn.disabled = busy || !ok;
+      heroBtn.className = 'btn btn-hero';
+      heroBtn.textContent = busy
+        ? 'Confirming Unseal...'
+        : ok
+          ? 'Unseal On-Chain (EIP-2537) →'
+          : `Select ${remaining} More Signers`;
+    }
+    return;
+  }
+
+  chip.classList.add('hidden');
+
+  if (a.state === 2) {
+    heroBtn.disabled = busy || !testnetState.solution;
+    heroBtn.className = 'btn btn-hero';
+    heroBtn.textContent = busy ? 'Proposing Clearing...' : 'Propose Clearing On-Chain →';
+    return;
+  }
+
+  if (a.state === 3) {
+    const prop = testnetState.proposal;
+    const unlockAt = prop ? prop.proposedAt + BigInt(a.challengePeriod) : 0n;
+    const waitSec = unlockAt > testnetState.latestBlockTimestamp ? Number(unlockAt - testnetState.latestBlockTimestamp) : 0;
+    heroBtn.disabled = busy || waitSec > 0;
+    heroBtn.className = 'btn btn-hero';
+    heroBtn.textContent = busy
+      ? 'Finalizing Clearing...'
+      : waitSec > 0
+        ? `Challenge Window (${waitSec}s)`
+        : 'Finalize Clearing On-Chain →';
+    return;
+  }
+
+  if (a.state === 4 || a.state === 5) {
+    heroBtn.disabled = busy;
+    heroBtn.className = 'btn btn-action';
+    heroBtn.textContent = busy ? 'Working...' : '+ Create Next Live Auction';
+  }
 }
 
 // --- Orderbook / Allocations Table ---
 function renderTable(): void {
   const headRow = $('book-thead-row');
   const tbody = $('book-tbody');
+  const list = activeEntries();
+  const sol = activeSolution();
+  const isTestnet = executionMode === 'testnet';
+  const aState = isTestnet ? (testnetState.auction?.state ?? 0) : sol ? 4 : 1;
 
-  if (!solution) {
+  if (!sol) {
     headRow.innerHTML = `
       <th>Bidder</th>
       <th class="text-right">Escrow (USDG)</th>
       <th>Route</th>
       <th>Limit &amp; Qty</th>
-      <th>Ciphertext (224B)</th>
+      <th>${isTestnet && aState === 5 ? 'Refund' : 'Ciphertext (224B)'}</th>
     `;
 
-    if (entries.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:32px;color:var(--ink-muted)">No bids committed yet. Add a bid on the right or click "Reload $20M book".</td></tr>`;
+    if (list.length === 0) {
+      const emptyMsg = isTestnet
+        ? !testnetState.auction
+          ? `No auction found at ID #${auctionId} on ${shortHex(clearingAddress, 8, 6)}. Click "Create Live Auction (~60s)" above or pick an existing Auction ID.`
+          : aState === 1
+            ? `Auction #${auctionId} is live on Robinhood Testnet with 0 bids. Encrypt & broadcast a sealed bid on the right.`
+            : `Auction #${auctionId} closed with 0 bids on-chain.`
+        : 'No bids committed yet. Add a bid on the right or click "Reload $20M book".';
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:32px;color:var(--ink-muted)">${escapeHtml(emptyMsg)}</td></tr>`;
       return;
     }
 
-    tbody.innerHTML = entries
-      .map(
-        (e) => `
+    tbody.innerHTML = list
+      .map((e) => {
+        const rightCol =
+          isTestnet && aState === 5
+            ? e.claimed
+              ? `<span class="pill pill-filled">Refunded</span>`
+              : `<button class="btn btn-action btn-sm claim-cancel-btn" data-bid="${e.bid.bidId}" type="button" ${testnetState.txBusy ? 'disabled' : ''}>Claim Refund</button>`
+            : `<span class="mono" style="font-size:11.5px;color:var(--ink-muted)" title="${e.bid.ciphertext}">${e.bid.ciphertext.length > 2 ? shortHex(e.bid.ciphertext, 12, 8) : shortHex(e.ciphertextHash, 12, 8)}</span>`;
+
+        return `
       <tr>
         <td>
           <div style="font-weight:600;color:var(--ink)"><span class="mono" style="color:var(--ink-muted);font-weight:500;margin-right:6px">#${e.bid.bidId}</span>${escapeHtml(e.label)}</div>
@@ -810,11 +2416,17 @@ function renderTable(): void {
         <td class="text-right mono" style="font-weight:600;color:var(--ink)">${fmtTableUsdg(e.bid.escrowAmount)}</td>
         <td><span class="pill ${e.bid.fromMargin ? 'pill-cyan' : 'pill-muted'}">${e.bid.fromMargin ? 'MarginVault' : 'Direct'}</span></td>
         <td><span class="pill pill-veiled">Encrypted</span></td>
-        <td class="mono" style="font-size:11.5px;color:var(--ink-muted)" title="${e.bid.ciphertext}">${shortHex(e.bid.ciphertext, 12, 8)}</td>
+        <td>${rightCol}</td>
       </tr>
-    `,
-      )
+    `;
+      })
       .join('');
+
+    tbody.querySelectorAll<HTMLButtonElement>('.claim-cancel-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        void claimTestnetCancelledRefund(Number(btn.dataset.bid));
+      });
+    });
     return;
   }
 
@@ -824,12 +2436,17 @@ function renderTable(): void {
     <th class="text-right">Decrypted Bid</th>
     <th class="text-right">Allocated</th>
     <th class="text-right">Paid / Refund</th>
-    <th class="text-right">Proof</th>
+    <th class="text-right">${isTestnet && aState === 4 ? 'Claim / Proof' : 'Proof'}</th>
   `;
 
-  tbody.innerHTML = solution.outcomes
+  if (sol.outcomes.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--ink-muted)">0 bids submitted in this auction. Finalize to return 100% of sale supply to the issuer.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = sol.outcomes
     .map((o) => {
-      const entry = entries[o.bidId];
+      const entry = list[o.bidId];
       const pillClass =
         o.status === 'FILLED_FULL'
           ? 'pill-filled'
@@ -851,6 +2468,13 @@ function renderTable(): void {
           ? `<div style="color:var(--ink)">${fmtPrice(o.decryptedMaxPrice)} <span style="color:var(--ink-muted)">× ${fmtShortTokens(o.decryptedQuantity)}</span></div>`
           : `<div style="color:var(--crimson)" title="${escapeHtml(o.reason ?? 'FO-IBE CCA2 verification failed')}">Invalid ciphertext</div><div style="font-size:11px;color:var(--ink-muted)">${fmtTableUsdg(o.bondSlashed)} slashed</div>`;
 
+      const claimBtnHtml =
+        isTestnet && aState === 4
+          ? entry?.claimed
+            ? `<span class="pill pill-filled" style="margin-right:6px">Claimed</span>`
+            : `<button class="btn btn-hero btn-sm claim-onchain-btn" data-bid="${o.bidId}" type="button" style="padding:4px 9px;font-size:11.5px;margin-right:6px" ${testnetState.txBusy ? 'disabled' : ''}>Claim</button>`
+          : '';
+
       return `
         <tr>
           <td>
@@ -864,8 +2488,8 @@ function renderTable(): void {
             <div style="color:var(--ink);font-weight:600">${fmtTableUsdg(o.paymentSpent)}</div>
             <div style="font-size:11px;color:var(--ink-muted)">${fmtTableUsdg(o.refundAmount)} refund</div>
           </td>
-          <td class="text-right">
-            <button class="btn btn-action btn-sm inspect-proof-btn" data-bid="${o.bidId}" type="button">Verify</button>
+          <td class="text-right" style="white-space:nowrap">
+            ${claimBtnHtml}<button class="btn btn-action btn-sm inspect-proof-btn" data-bid="${o.bidId}" type="button">Verify</button>
           </td>
         </tr>
       `;
@@ -874,21 +2498,28 @@ function renderTable(): void {
 
   tbody.querySelectorAll<HTMLButtonElement>('.inspect-proof-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const id = Number(btn.dataset.bid);
-      openProofModal(id);
+      openProofModal(Number(btn.dataset.bid));
+    });
+  });
+
+  tbody.querySelectorAll<HTMLButtonElement>('.claim-onchain-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      void claimTestnetAllocation(Number(btn.dataset.bid));
     });
   });
 }
 
 function openProofModal(bidId: number): void {
-  if (!solution) return;
-  const o = solution.outcomes[bidId];
-  const entry = entries[bidId];
+  const sol = activeSolution();
+  const list = activeEntries();
+  if (!sol) return;
+  const o = sol.outcomes[bidId];
+  const entry = list[bidId];
   if (!o) return;
 
   const proofValid = verifyAllocationMerkleProof(
     o.merkleProof,
-    solution.allocationsRoot,
+    sol.allocationsRoot,
     o.leaf,
   );
   const conserved = o.paymentSpent + o.bondSlashed + o.refundAmount === o.escrowAmount;
@@ -909,13 +2540,25 @@ function openProofModal(bidId: number): void {
     ],
   });
 
+  const canClaimNow =
+    executionMode === 'testnet' &&
+    testnetState.auction?.state === 4 &&
+    !entry?.claimed;
+
+  const claimActionBlock =
+    executionMode === 'testnet' && testnetState.auction?.state === 4
+      ? entry?.claimed
+        ? `<div class="status-toast ok">Allocation already claimed on Robinhood Testnet.</div>`
+        : `<button id="modal-claim-btn" class="btn btn-hero" type="button" style="width:100%" ${testnetState.txBusy ? 'disabled' : ''}>Broadcast claimAllocation() On-Chain →</button>`
+      : '';
+
   $('proof-modal-title').textContent = `Bid #${o.bidId} (${entry?.label ?? shortHex(o.bidder)}) · On-Chain Claim Proof`;
   $('proof-modal-body').innerHTML = `
     <div class="status-toast ${proofValid && conserved ? 'ok' : 'err'}">
       OpenZeppelin Double-Hashed Merkle Verification: <strong>${proofValid ? 'VALID' : 'FAILED'}</strong> ·
       Wei Conservation (${fmtUsdg(o.paymentSpent)} + ${fmtUsdg(o.bondSlashed)} + ${fmtUsdg(o.refundAmount)} == ${fmtUsdg(o.escrowAmount)}): <strong>${conserved ? 'EXACT (0 wei dust)' : 'MISMATCH'}</strong>
     </div>
-
+    ${claimActionBlock}
     <div class="proof-item">
       <div class="proof-item-label">Double-Hashed Leaf = keccak256(bytes.concat(keccak256(abi.encode(...))))</div>
       <div class="proof-item-value">${o.leaf}</div>
@@ -923,12 +2566,12 @@ function openProofModal(bidId: number): void {
 
     <div class="proof-item">
       <div class="proof-item-label">Allocations Merkle Root (Posted on SealedBidClearing.sol)</div>
-      <div class="proof-item-value">${solution.allocationsRoot}</div>
+      <div class="proof-item-value">${sol.allocationsRoot}</div>
     </div>
 
     <div class="proof-item">
       <div class="proof-item-label">Sorted-Pair Merkle Proof (${o.merkleProof.length} sibling nodes)</div>
-      <div class="proof-item-value">${o.merkleProof.map((h, i) => `[${i}] ${h}`).join('<br/>')}</div>
+      <div class="proof-item-value">${o.merkleProof.length > 0 ? o.merkleProof.map((h, i) => `[${i}] ${h}`).join('<br/>') : '(single-bid tree: empty sibling proof)'}</div>
     </div>
 
     <div class="proof-item">
@@ -937,92 +2580,227 @@ function openProofModal(bidId: number): void {
     </div>
   `;
 
+  if (canClaimNow) {
+    $('modal-claim-btn').addEventListener('click', () => {
+      void claimTestnetAllocation(o.bidId);
+    });
+  }
+
   $('proof-modal-backdrop').classList.remove('hidden');
 }
 
 // --- Top Hero & Metrics Strip ---
 function renderHeaderAndKpis(): void {
-  const totalEscrow = entries.reduce((s, e) => s + e.bid.escrowAmount, 0n);
+  const list = activeEntries();
+  const sol = activeSolution();
+  const isTestnet = executionMode === 'testnet';
+  const a = isTestnet ? testnetState.auction : null;
+
+  const totalEscrow =
+    isTestnet && a ? a.totalEscrowed : list.reduce((s, e) => s + e.bid.escrowAmount, 0n);
+  const bidCount = isTestnet && a ? a.bidCount : list.length;
+
   $('kpi-escrow').textContent = fmtUsdg(totalEscrow);
-  $('kpi-bids').textContent = `${entries.length} ${entries.length === 1 ? 'bid' : 'bids'} committed`;
+  $('kpi-bids').textContent = `${bidCount} ${bidCount === 1 ? 'bid' : 'bids'} committed`;
 
   const heroDot = $('hero-dot');
   const heroState = $('hero-state-text');
+  const heroTitle = $('hero-title');
   const heroSummary = $('hero-summary');
   const heroBtn = $('unseal-clear-btn');
   const priceEl = $('kpi-price');
-
   const windowEl = $('auction-window');
-  const blocksLeft = CLOSE_BLOCK - OPEN_BLOCK;
-  const approxMins = Math.max(1, Math.round((Number(blocksLeft) * 0.25) / 60));
+  const gasEl = $('kpi-gas');
 
-  if (!solution) {
-    windowEl.innerHTML = `Closes in <span class="mono" style="color:var(--ink)">${blocksLeft.toLocaleString('en-US')}</span> L2 blocks (~${approxMins} min)`;
-    windowEl.title = `Enforced on-chain via Arbitrum L2 block height (ArbSys 0x64): Block #${OPEN_BLOCK.toLocaleString('en-US')} of #${CLOSE_BLOCK.toLocaleString('en-US')} (~250ms/block).`;
+  const saleSupply = activeSaleSupply();
+  const floorPrice = activeFloorPrice();
+  const feeBps = activeFeeBps();
+  const autoLpBps = activeAutoLpBps();
+  const bondBps = activeBondBps();
+
+  heroTitle.innerHTML = isTestnet
+    ? a
+      ? `Testnet Auction #${auctionId} · <span class="mono">${fmtShortTokens(saleSupply)} bPREIPO</span> / native <span class="mono">tUSDG</span>`
+      : `Robinhood Chain Testnet · <span class="mono">SealedBidClearing (46630)</span>`
+    : `Pre-IPO Tranche A · <span class="mono">10M bPREIPO</span> / native <span class="mono">USDG</span>`;
+
+  gasEl.textContent =
+    isTestnet && testnetState.unsealGasUsed
+      ? `${Number(testnetState.unsealGasUsed).toLocaleString('en-US')} gas`
+      : '255,060 gas';
+
+  if (!isTestnet) {
+    const blocksLeft = SIM_CLOSE_BLOCK - SIM_OPEN_BLOCK;
+    const approxMins = Math.max(1, Math.round((Number(blocksLeft) * 0.25) / 60));
+
+    if (!sol) {
+      windowEl.innerHTML = `Closes in <span class="mono" style="color:var(--ink)">${blocksLeft.toLocaleString('en-US')}</span> L2 blocks (~${approxMins} min)`;
+      windowEl.title = `Enforced on-chain via Arbitrum L2 block height (ArbSys 0x64): Block #${SIM_OPEN_BLOCK.toLocaleString('en-US')} of #${SIM_CLOSE_BLOCK.toLocaleString('en-US')} (~250ms/block).`;
+      heroDot.className = 'status-dot';
+      heroState.textContent = 'SEALED BIDDING OPEN';
+      heroSummary.textContent = `${list.length} bids (${fmtUsdg(totalEscrow)} native USDG) are encrypted on-chain with BLS12-381 FO-IBE. Limit prices stay hidden until close block.`;
+      heroBtn.textContent = 'Unseal & Clear Auction →';
+      heroBtn.className = 'btn btn-hero';
+
+      priceEl.className = 'metric-value num';
+      priceEl.textContent = 'Encrypted';
+      $('kpi-raised').textContent = `Floor ${fmtPrice(floorPrice)} · hidden until close`;
+      $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on L2';
+      $('kpi-fees').textContent = '-';
+      $('kpi-conservation').textContent = `${bondBps / 100}% earnest bond · ${Number(feeBps)} bps fee`;
+
+      $('tele-sigma').textContent = `Locked until L2 Close Block #${SIM_CLOSE_BLOCK.toLocaleString('en-US')} (ArbSys 0x64)`;
+      $('tele-root').textContent = 'Pending unseal & clearing';
+    } else {
+      windowEl.innerHTML = `Closed at L2 Block <span class="mono" style="color:var(--ink)">#${SIM_CLOSE_BLOCK.toLocaleString('en-US')}</span>`;
+      windowEl.title = `Verified on-chain via Arbitrum L2 block height (ArbSys 0x64) at close block #${SIM_CLOSE_BLOCK.toLocaleString('en-US')}.`;
+      heroDot.className = 'status-dot cleared';
+      heroState.textContent = `CLEARED AT ${fmtPrice(sol.clearingPrice)} USDG`;
+
+      renderClearedMetrics(sol, feeBps, autoLpBps, `Unseal ${simLastUnsealMs.toFixed(0)} ms · solve ${simLastClearMs.toFixed(0)} ms`);
+      heroSummary.textContent = `Uniform clearing solved at ${fmtPrice(sol.clearingPrice)} / bPREIPO: ${fmtUsdg(sol.totalPaymentCollected)} raised, ${fmtUsdg(sol.totalSlashedBonds)} griefer bond slashed, 0 wei trapped dust.`;
+      heroBtn.textContent = '↻ Reset & Run Again';
+      heroBtn.className = 'btn btn-action';
+    }
+    return;
+  }
+
+  // Testnet mode Hero & KPIs
+  if (!a || a.state === 0) {
+    windowEl.innerHTML = `L2 Block <span class="mono" style="color:var(--ink)">#${testnetState.currentBlock.toLocaleString('en-US')}</span> (ArbSys 0x64)`;
     heroDot.className = 'status-dot';
-    heroState.textContent = 'SEALED BIDDING OPEN';
-    heroSummary.textContent = `${entries.length} bids (${fmtUsdg(totalEscrow)} native USDG) are encrypted on-chain with BLS12-381 FO-IBE. Limit prices stay hidden until close block.`;
-    heroBtn.textContent = 'Unseal & Clear Auction →';
-    heroBtn.className = 'btn btn-hero';
-
+    heroState.textContent = 'NO AUCTION AT THIS ID';
+    heroSummary.textContent =
+      testnetState.nextAuctionId > 0n
+        ? `${testnetState.nextAuctionId} auction(s) exist on-chain. Pick an Auction ID above or click "Create Live Auction (~60s)" to open a new round.`
+        : 'Connected to live SealedBidClearing on Robinhood Chain Testnet (46630). Click "Create Live Auction (~60s)" to open Auction #1 on-chain.';
     priceEl.className = 'metric-value num';
-    priceEl.textContent = 'Encrypted';
-    $('kpi-raised').textContent = 'Floor $1.00 · hidden until close';
-    $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on L2';
+    priceEl.textContent = '-';
+    $('kpi-raised').textContent = 'No active auction';
+    $('kpi-timing').textContent = 'EIP-2537 0x0f verified on 46630';
     $('kpi-fees').textContent = '-';
     $('kpi-conservation').textContent = '2% earnest bond · 75 bps fee';
+    $('tele-sigma').textContent = 'Waiting for live auction';
+    $('tele-root').textContent = 'Pending on-chain auction';
+    return;
+  }
 
-    $('tele-sigma').textContent = `Locked until L2 Close Block #${CLOSE_BLOCK.toLocaleString('en-US')} (ArbSys 0x64)`;
-    $('tele-root').textContent = 'Pending unseal & clearing';
-  } else {
-    windowEl.innerHTML = `Closed at L2 Block <span class="mono" style="color:var(--ink)">#${CLOSE_BLOCK.toLocaleString('en-US')}</span>`;
-    windowEl.title = `Verified on-chain via Arbitrum L2 block height (ArbSys 0x64) at close block #${CLOSE_BLOCK.toLocaleString('en-US')}.`;
-    heroDot.className = 'status-dot cleared';
-    heroState.textContent = `CLEARED AT ${fmtPrice(solution.clearingPrice)} USDG`;
+  const blocksLeft = a.closeBlock > testnetState.currentBlock ? a.closeBlock - testnetState.currentBlock : 0n;
+  const secsLeft = Math.max(0, Math.round(Number(blocksLeft) * 0.25));
 
-    const protocolFee = (solution.totalPaymentCollected * FEE_BPS) / 10_000n;
-    const keeperBounty = (solution.totalSlashedBonds * 2_500n) / 10_000n;
-    const issuerSlashShare = solution.totalSlashedBonds - keeperBounty;
-    const netIssuerPool = solution.totalPaymentCollected - protocolFee + issuerSlashShare;
-    const autoLpUsdg = (netIssuerPool * AUTO_LP_BPS) / 10_000n;
-    const issuerCash = netIssuerPool - autoLpUsdg;
+  if (a.state === 1) {
+    if (blocksLeft > 0n) {
+      windowEl.innerHTML = `Closes in <span class="mono" style="color:var(--ink)">${blocksLeft.toLocaleString('en-US')}</span> L2 blocks (~${secsLeft}s)`;
+      heroDot.className = 'status-dot';
+      heroState.textContent = 'ON-CHAIN BIDDING OPEN';
+      heroSummary.textContent = `${a.bidCount} sealed ${a.bidCount === 1 ? 'bid' : 'bids'} (${fmtUsdg(a.totalEscrowed)} tUSDG) committed on Robinhood Testnet. Submit bids now, then unseal on-chain once close block #${a.closeBlock.toLocaleString('en-US')} is reached.`;
+    } else {
+      windowEl.innerHTML = `Closed at L2 Block <span class="mono" style="color:var(--ink)">#${a.closeBlock.toLocaleString('en-US')}</span>`;
+      heroDot.className = 'status-dot';
+      heroState.textContent = 'CLOSED · READY TO UNSEAL ON-CHAIN';
+      heroSummary.textContent = `Bidding window elapsed on ArbSys(0x64). Select at least 3-of-5 pilot committee signers and broadcast unsealAuctionWithWitness() to verify the decryption key via EIP-2537 0x0f.`;
+    }
+    priceEl.className = 'metric-value num';
+    priceEl.textContent = 'Encrypted';
+    $('kpi-raised').textContent = `Floor ${fmtPrice(floorPrice)} · hidden on-chain`;
+    $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on 46630';
+    $('kpi-fees').textContent = '-';
+    $('kpi-conservation').textContent = `${bondBps / 100}% earnest bond · ${Number(feeBps)} bps fee`;
+    $('tele-sigma').textContent = `Locked until L2 Close Block #${a.closeBlock.toLocaleString('en-US')} (ArbSys 0x64)`;
+    $('tele-root').textContent = 'Pending on-chain unseal';
+    return;
+  }
 
-    heroSummary.textContent = `Uniform clearing solved at ${fmtPrice(solution.clearingPrice)} / bPREIPO: ${fmtUsdg(solution.totalPaymentCollected)} raised, ${fmtUsdg(solution.totalSlashedBonds)} griefer bond slashed, 0 wei trapped dust.`;
-    heroBtn.textContent = '↻ Reset & Run Again';
-    heroBtn.className = 'btn btn-action';
+  windowEl.innerHTML = `Closed at L2 Block <span class="mono" style="color:var(--ink)">#${a.closeBlock.toLocaleString('en-US')}</span>`;
+  heroDot.className = 'status-dot cleared';
 
-    priceEl.className = 'metric-value positive num';
-    priceEl.textContent = `${fmtPrice(solution.clearingPrice)}`;
-    $('kpi-raised').textContent = `${fmtUsdg(solution.totalPaymentCollected)} raised`;
-    $('kpi-timing').textContent = `Unseal ${lastUnsealMs.toFixed(0)} ms · solve ${lastClearMs.toFixed(0)} ms`;
-    $('kpi-fees').textContent = `${fmtUsdg(solution.totalSlashedBonds)} / ${fmtUsdg(protocolFee)}`;
-    $('kpi-conservation').textContent = '0 wei dust · Merkle proofs valid';
-
-    $('split-strip').innerHTML = `
-      <div class="split-cell">
-        <div class="split-cell-label">Issuer Proceeds (75%)</div>
-        <div class="split-cell-val" style="color:var(--emerald)">${fmtUsdg(issuerCash)}</div>
-      </div>
-      <div class="split-cell">
-        <div class="split-cell-label">Auto-LP Seed (25% -> v4)</div>
-        <div class="split-cell-val" style="color:var(--cyan)">${fmtUsdg(autoLpUsdg)}</div>
-      </div>
-      <div class="split-cell">
-        <div class="split-cell-label">BAS3D Fee (75 bps)</div>
-        <div class="split-cell-val">${fmtUsdg(protocolFee)}</div>
-      </div>
-      <div class="split-cell">
-        <div class="split-cell-label">Keeper Slash Bounty</div>
-        <div class="split-cell-val" style="color:var(--crimson)">${fmtUsdg(keeperBounty)}</div>
-      </div>
-    `;
-
-    $('tele-sigma').textContent = unsealedKey ?? '-';
-    $('tele-root').innerHTML = `seed: ${tieBreakSeed ?? '-'}<br/>root: ${solution.allocationsRoot}`;
+  if (a.state === 2) {
+    heroState.textContent = 'UNSEALED ON-CHAIN · READY TO PROPOSE';
+    if (sol) {
+      renderClearedMetrics(
+        sol,
+        feeBps,
+        autoLpBps,
+        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'EIP-2537 0x0f key verified on-chain',
+      );
+      heroSummary.textContent = `Decryption key sigma_id verified on-chain via EIP-2537 0x0f. Off-chain solver computed P* = ${fmtPrice(sol.clearingPrice)}. Broadcast proposeClearing() to commit the Merkle root on-chain.`;
+    }
+  } else if (a.state === 3) {
+    heroState.textContent = 'CLEARING PROPOSED ON-CHAIN';
+    if (sol) {
+      renderClearedMetrics(
+        sol,
+        feeBps,
+        autoLpBps,
+        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'EIP-2537 0x0f key verified on-chain',
+      );
+      heroSummary.textContent = `Allocations Merkle root committed on-chain at P* = ${fmtPrice(sol.clearingPrice)}. Broadcast finalizeClearing() to settle issuer proceeds and open Merkle claims.`;
+    }
+  } else if (a.state === 4) {
+    heroState.textContent = `FINALIZED ON-CHAIN AT ${sol ? fmtPrice(sol.clearingPrice) : fmtPrice(testnetState.proposal?.clearingPrice ?? 0n)} tUSDG`;
+    if (sol) {
+      renderClearedMetrics(
+        sol,
+        feeBps,
+        autoLpBps,
+        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'Settled on Robinhood Testnet 46630',
+      );
+      heroSummary.textContent = `Auction #${auctionId} finalized on Robinhood Testnet! Click Claim on any bid row (or inside Verify) to execute claimAllocation() on-chain.`;
+    }
+  } else if (a.state === 5) {
+    heroState.textContent = 'CANCELLED ON-CHAIN';
+    heroSummary.textContent = `Auction #${auctionId} was cancelled via the timeout escape hatch. Bidders can claim 100% of their escrowed tUSDG below.`;
   }
 }
 
+function renderClearedMetrics(
+  sol: ClearingSolution,
+  feeBps: bigint,
+  autoLpBps: bigint,
+  timingLabel: string,
+): void {
+  const protocolFee = (sol.totalPaymentCollected * feeBps) / 10_000n;
+  const keeperBounty = (sol.totalSlashedBonds * 2_500n) / 10_000n;
+  const issuerSlashShare = sol.totalSlashedBonds - keeperBounty;
+  const netIssuerPool = sol.totalPaymentCollected - protocolFee + issuerSlashShare;
+  const autoLpUsdg = (netIssuerPool * autoLpBps) / 10_000n;
+  const issuerCash = netIssuerPool - autoLpUsdg;
+  const issuerPct = Math.round(Number(10_000n - autoLpBps) / 100);
+  const lpPct = Math.round(Number(autoLpBps) / 100);
+
+  const priceEl = $('kpi-price');
+  priceEl.className = 'metric-value positive num';
+  priceEl.textContent = sol.clearingPrice > 0n ? fmtPrice(sol.clearingPrice) : '$0.00';
+  $('kpi-raised').textContent = `${fmtUsdg(sol.totalPaymentCollected)} raised`;
+  $('kpi-timing').textContent = timingLabel;
+  $('kpi-fees').textContent = `${fmtUsdg(sol.totalSlashedBonds)} / ${fmtUsdg(protocolFee)}`;
+  $('kpi-conservation').textContent = '0 wei dust · Merkle proofs valid';
+
+  $('split-strip').innerHTML = `
+    <div class="split-cell">
+      <div class="split-cell-label">Issuer Proceeds (${issuerPct}%)</div>
+      <div class="split-cell-val" style="color:var(--emerald)">${fmtUsdg(issuerCash)}</div>
+    </div>
+    <div class="split-cell">
+      <div class="split-cell-label">Auto-LP Seed (${lpPct}% -> v4)</div>
+      <div class="split-cell-val" style="color:var(--cyan)">${fmtUsdg(autoLpUsdg)}</div>
+    </div>
+    <div class="split-cell">
+      <div class="split-cell-label">BAS3D Fee (${Number(feeBps)} bps)</div>
+      <div class="split-cell-val">${fmtUsdg(protocolFee)}</div>
+    </div>
+    <div class="split-cell">
+      <div class="split-cell-label">Keeper Slash Bounty</div>
+      <div class="split-cell-val" style="color:var(--crimson)">${fmtUsdg(keeperBounty)}</div>
+    </div>
+  `;
+
+  $('tele-sigma').textContent = activeUnsealedKey() ?? '-';
+  $('tele-root').innerHTML = `seed: ${activeTieBreakSeed() ?? '-'}<br/>root: ${sol.allocationsRoot}`;
+}
+
 function renderAll(): void {
+  renderTestnetControls();
   renderHeaderAndKpis();
   renderCommittee();
   renderDemandCurve();
@@ -1090,23 +2868,30 @@ function init(): void {
     renderStageView();
   });
 
+  // Bid Form Submit
   $('bid-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    if (solution) return;
-    const label = labelInput.value.trim() || `Bidder #${entries.length}`;
+    const label = labelInput.value.trim() || `Bidder #${activeEntries().length}`;
     const priceFloat = Number(priceInput.value);
     const qtyFloat = Number(qtyInput.value);
     const escrowFloat = Number(escrowInput.value);
     const fromMargin = marginInput.checked;
 
-    if (!Number.isFinite(priceFloat) || priceFloat <= 0 || !Number.isFinite(qtyFloat) || qtyFloat <= 0 || !Number.isFinite(escrowFloat) || escrowFloat < 1000) {
+    const minEscrowGuard = executionMode === 'testnet' ? 0 : 1000;
+    if (
+      !Number.isFinite(priceFloat) ||
+      priceFloat <= 0 ||
+      !Number.isFinite(qtyFloat) ||
+      qtyFloat <= 0 ||
+      !Number.isFinite(escrowFloat) ||
+      (minEscrowGuard === 0 ? escrowFloat <= 0 : escrowFloat < minEscrowGuard)
+    ) {
       return;
     }
 
     const maxPriceUsdg = BigInt(Math.round(priceFloat * 1e6));
     const quantityTokens = BigInt(Math.round(qtyFloat)) * TOKEN;
     const escrowUsdg = BigInt(Math.round(escrowFloat * 1e6));
-    const bidder = connectedWallet ?? nextSyntheticAddress(entries.length);
 
     const matchingDraft =
       draftPreview &&
@@ -1116,7 +2901,21 @@ function init(): void {
         ? { ciphertext: draftPreview.ciphertext, encryptMs: draftPreview.encryptMs }
         : undefined;
 
-    const entry = addEncryptedBid({
+    if (executionMode === 'testnet') {
+      await submitTestnetBid({
+        label,
+        maxPriceUsdg,
+        quantityTokens,
+        escrowUsdg,
+        fromMargin,
+        precomputed: matchingDraft,
+      });
+      return;
+    }
+
+    if (simSolution) return;
+    const bidder = connectedWallet ?? nextSyntheticAddress(simEntries.length);
+    addSimulatedBid({
       label,
       bidder,
       maxPriceUsdg,
@@ -1125,20 +2924,30 @@ function init(): void {
       fromMargin,
       precomputed: matchingDraft,
     });
-
     renderAll();
     updateDraftCiphertextPreview();
-
-    if (executionMode === 'testnet') {
-      await broadcastTestnetBid(entry);
-    }
   });
 
+  // Griefer Bid Button
   $('griefer-submit-btn').addEventListener('click', () => {
-    if (solution) return;
-    addEncryptedBid({
-      label: `Griefer #${entries.length} (Corrupted CT)`,
-      bidder: connectedWallet ?? nextSyntheticAddress(entries.length),
+    if (executionMode === 'testnet') {
+      const minEscrow = testnetState.auction?.minEscrow ?? 1_000n * USDG;
+      const grieferEscrow = minEscrow > 10_000n * USDG ? minEscrow : 10_000n * USDG;
+      void submitTestnetBid({
+        label: `Griefer #${testnetState.entries.length} (Corrupted CT)`,
+        maxPriceUsdg: 5n * USDG,
+        quantityTokens: 200_000n * TOKEN,
+        escrowUsdg: grieferEscrow,
+        fromMargin: false,
+        tamper: true,
+      });
+      return;
+    }
+
+    if (simSolution) return;
+    addSimulatedBid({
+      label: `Griefer #${simEntries.length} (Corrupted CT)`,
+      bidder: connectedWallet ?? nextSyntheticAddress(simEntries.length),
       maxPriceUsdg: 5n * USDG,
       quantityTokens: 200_000n * TOKEN,
       escrowUsdg: 1_000_000n * USDG,
@@ -1150,39 +2959,102 @@ function init(): void {
   });
 
   $('load-preset-btn').addEventListener('click', loadInstitutionalPreset);
-  $('reset-auction-btn').addEventListener('click', () => resetAuction(true));
-  $('unseal-clear-btn').addEventListener('click', () => {
-    if (solution) {
-      selectedNodeIndices = new Set<number>();
-      loadInstitutionalPreset();
+
+  $('reset-auction-btn').addEventListener('click', () => {
+    if (executionMode === 'testnet') {
+      void syncTestnetState();
     } else {
-      runUnsealAndClear();
+      resetSimAuction(true);
     }
   });
+
+  // Hero Primary Action Button
+  $('unseal-clear-btn').addEventListener('click', () => {
+    if (executionMode === 'sim') {
+      if (simSolution) {
+        selectedNodeIndices = new Set<number>();
+        loadInstitutionalPreset();
+      } else {
+        runSimUnsealAndClear();
+      }
+      return;
+    }
+
+    // Real On-Chain Testnet State Machine
+    const a = testnetState.auction;
+    if (!a || a.state === 0 || a.state === 4 || a.state === 5) {
+      void createTestnetAuction();
+    } else if (a.state === 1) {
+      void unsealTestnetAuction();
+    } else if (a.state === 2) {
+      void proposeTestnetClearing();
+    } else if (a.state === 3) {
+      void finalizeTestnetClearing();
+    }
+  });
+
   $('tamper-test-btn').addEventListener('click', runCca2TamperTest);
-  $('connect-wallet-btn').addEventListener('click', connectWallet);
+  $('connect-wallet-btn').addEventListener('click', () => void connectWallet());
+  $('mint-tusdg-btn').addEventListener('click', () => void mintTestnetUsdg());
+  $('create-auction-btn').addEventListener('click', () => void createTestnetAuction());
+  $('refresh-testnet-btn').addEventListener('click', () => void syncTestnetState());
+
+  // Listen for wallet account / chain changes
+  if (window.ethereum?.on) {
+    window.ethereum.on('accountsChanged', (accounts: unknown) => {
+      const list = Array.isArray(accounts) ? (accounts as string[]) : [];
+      connectedWallet = list[0] ? getAddress(list[0]) : null;
+      $('connect-wallet-btn').textContent = connectedWallet
+        ? shortHex(connectedWallet, 6, 4)
+        : 'Connect Wallet';
+      if (executionMode === 'testnet') {
+        void syncTestnetState();
+      }
+    });
+    window.ethereum.on('chainChanged', () => {
+      if (executionMode === 'testnet') {
+        void syncTestnetState();
+      }
+    });
+  }
 
   // Mode toggle
   $('mode-sim-btn').addEventListener('click', () => {
     executionMode = 'sim';
+    stopTestnetPolling();
     $('mode-sim-btn').classList.add('active');
     $('mode-testnet-btn').classList.remove('active');
-    $('testnet-bar').classList.add('hidden');
+    recomputeIdentity();
+    updateDraftCiphertextPreview();
+    renderAll();
   });
+
   $('mode-testnet-btn').addEventListener('click', () => {
     executionMode = 'testnet';
     $('mode-testnet-btn').classList.add('active');
     $('mode-sim-btn').classList.remove('active');
-    $('testnet-bar').classList.remove('hidden');
+    setTamperResult(null);
+    // Default realistic Testnet bid sizing (500K tokens @ $2.25, $1.5M escrow) if still on 2M preset
+    if (qtyInput.value === '2000000' && escrowInput.value === '6000000') {
+      qtyInput.value = '500000';
+      escrowInput.value = '1500000';
+    }
+    renderAll();
+    void syncTestnetState({ autoSelectLatest: true });
+    startTestnetPolling();
   });
 
   $('testnet-clearing-addr').addEventListener('change', (ev) => {
     const raw = (ev.target as HTMLInputElement).value.trim();
     try {
       clearingAddress = getAddress(raw);
+      testnetState.unsealGasUsed = null;
       recomputeIdentity();
       updateDraftCiphertextPreview();
       setTestnetStatus(`Updated clearing contract to ${shortHex(clearingAddress)}.`, 'ok');
+      if (executionMode === 'testnet') {
+        void syncTestnetState({ autoSelectLatest: true });
+      }
     } catch {
       setTestnetStatus('Invalid EVM address format.', 'err');
     }
@@ -1192,8 +3064,12 @@ function init(): void {
     const n = Number((ev.target as HTMLInputElement).value);
     if (Number.isInteger(n) && n >= 1) {
       auctionId = BigInt(n);
+      testnetState.unsealGasUsed = null;
       recomputeIdentity();
       updateDraftCiphertextPreview();
+      if (executionMode === 'testnet') {
+        void syncTestnetState();
+      }
     }
   });
 

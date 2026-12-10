@@ -318,6 +318,35 @@ body {
   display: none;
 }
 
+.testnet-actions-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.testnet-balances {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.testnet-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-toast a {
+  color: inherit;
+  text-decoration: underline;
+  font-weight: 600;
+}
+
 /* Hero Focus Strip — Clear #1 Focal Point */
 .hero {
   background: var(--surface);
