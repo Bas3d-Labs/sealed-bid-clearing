@@ -305,28 +305,18 @@ body {
 /* Optional Testnet Bar */
 .testnet-bar {
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 14px 18px;
-  display: grid;
-  grid-template-columns: 1.5fr 0.6fr auto;
-  gap: 12px;
-  align-items: end;
-}
-
-.testnet-bar.hidden {
-  display: none;
-}
-
-.testnet-actions-row {
-  grid-column: 1 / -1;
+  padding: 12px 18px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  gap: 10px 14px;
+}
+
+.testnet-bar.hidden {
+  display: none;
 }
 
 .testnet-balances {
@@ -339,6 +329,14 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.wallet-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emerald);
 }
 
 .status-toast a {

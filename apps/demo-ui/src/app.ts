@@ -1021,7 +1021,6 @@ async function ensureTestnetWalletReady(): Promise<Address> {
     const first = accounts[0];
     if (!first) throw new Error('No wallet account authorized.');
     connectedWallet = getAddress(first);
-    $('connect-wallet-btn').textContent = shortHex(connectedWallet, 6, 4);
   }
 
   const currentChain = (await window.ethereum.request({ method: 'eth_chainId' })) as string;
@@ -1047,7 +1046,7 @@ async function ensureTestnetWalletReady(): Promise<Address> {
           ],
         });
       } else {
-        throw new Error('Please switch your wallet to Robinhood Chain Testnet (Chain ID 46630).');
+        throw new Error('Please switch your wallet to Robinhood Chain Testnet.');
       }
     }
   }
@@ -1150,9 +1149,8 @@ async function runLockedTestnetTx(fn: () => Promise<void>): Promise<void> {
 
 async function connectWallet(): Promise<void> {
   await runLockedTestnetTx(async () => {
-    const addr = await ensureTestnetWalletReady();
-    $('connect-wallet-btn').textContent = shortHex(addr, 6, 4);
-    setTestnetStatus(`Connected ${shortHex(addr, 6, 4)} on Robinhood Chain Testnet (46630).`, 'ok');
+    await ensureTestnetWalletReady();
+    setTestnetStatus(null);
     await syncTestnetState({ autoSelectLatest: true });
   });
 }
@@ -1252,9 +1250,8 @@ async function syncTestnetState(options?: { autoSelectLatest?: boolean; silent?:
     testnetState.nextAuctionId = nextId;
     testnetState.marginVault = getAddress(marginVault);
 
-    if (options?.autoSelectLatest && nextId > 0n) {
+    if (nextId > 0n) {
       auctionId = nextId;
-      ($('testnet-auction-id') as HTMLInputElement).value = String(auctionId);
     }
 
     const rawAuction = await readContractWithFallback((c) =>
@@ -1581,7 +1578,6 @@ async function createTestnetAuction(): Promise<void> {
     );
     if (latestId > 0n) {
       auctionId = latestId;
-      ($('testnet-auction-id') as HTMLInputElement).value = String(auctionId);
     }
     testnetState.unsealGasUsed = null;
     setTestnetStatus(
@@ -2198,27 +2194,28 @@ function renderTestnetControls(): void {
 
   if (!isTestnet) return;
 
-  const countTag = $('testnet-auction-count');
-  countTag.textContent =
-    testnetState.nextAuctionId > 0n
-      ? `${testnetState.nextAuctionId} on-chain`
-      : '0 on-chain';
-
   const balEl = $('testnet-balances');
   if (testnetState.loading && testnetState.currentBlock === 0n) {
-    balEl.textContent = 'Syncing live state from Robinhood Chain Testnet (46630)...';
+    balEl.textContent = 'Syncing Robinhood Testnet...';
   } else if (connectedWallet) {
     const tusdgStr = testnetState.walletTusdg !== null ? fmtTableUsdg(testnetState.walletTusdg) : '...';
     const marginStr = testnetState.walletMargin !== null ? fmtTableUsdg(testnetState.walletMargin) : '...';
     const rwaStr = testnetState.walletBpreipo !== null ? fmtShortTokens(testnetState.walletBpreipo) : '...';
-    balEl.textContent = `L2 Block #${testnetState.currentBlock.toLocaleString('en-US')} · tUSDG: ${tusdgStr} · MarginVault: ${marginStr} · bPREIPO: ${rwaStr}`;
+    balEl.textContent = `tUSDG: ${tusdgStr} · MarginVault: ${marginStr} · bPREIPO: ${rwaStr}`;
   } else {
-    balEl.textContent = `L2 Block #${testnetState.currentBlock.toLocaleString('en-US')} · Connect wallet to mint tUSDG, bid, unseal & settle on-chain`;
+    balEl.textContent = 'Connect your wallet to mint tUSDG, place sealed bids, and settle on Robinhood Testnet.';
   }
 
+  const walletBtn = $('connect-wallet-btn') as HTMLButtonElement;
+  if (connectedWallet) {
+    walletBtn.className = 'btn btn-subtle btn-sm mono';
+    walletBtn.innerHTML = `<span class="wallet-dot" aria-hidden="true"></span>${shortHex(connectedWallet, 6, 4)}`;
+  } else {
+    walletBtn.className = 'btn btn-hero btn-sm';
+    walletBtn.textContent = 'Connect Wallet';
+  }
+  walletBtn.disabled = testnetState.txBusy;
   ($('mint-tusdg-btn') as HTMLButtonElement).disabled = testnetState.txBusy;
-  ($('create-auction-btn') as HTMLButtonElement).disabled = testnetState.txBusy;
-  ($('refresh-testnet-btn') as HTMLButtonElement).disabled = testnetState.txBusy || testnetState.loading;
 }
 
 // --- Committee & Action Buttons Rendering ---
@@ -2389,7 +2386,7 @@ function renderTable(): void {
     if (list.length === 0) {
       const emptyMsg = isTestnet
         ? !testnetState.auction
-          ? `No auction found at ID #${auctionId} on ${shortHex(clearingAddress, 8, 6)}. Click "Create Live Auction (~60s)" above or pick an existing Auction ID.`
+          ? 'No active auction yet. Click "Create Live Auction" to open a 60-second round on Robinhood Testnet.'
           : aState === 1
             ? `Auction #${auctionId} is live on Robinhood Testnet with 0 bids. Encrypt & broadcast a sealed bid on the right.`
             : `Auction #${auctionId} closed with 0 bids on-chain.`
@@ -2620,8 +2617,8 @@ function renderHeaderAndKpis(): void {
 
   heroTitle.innerHTML = isTestnet
     ? a
-      ? `Testnet Auction #${auctionId} · <span class="mono">${fmtShortTokens(saleSupply)} bPREIPO</span> / native <span class="mono">tUSDG</span>`
-      : `Robinhood Chain Testnet · <span class="mono">SealedBidClearing (46630)</span>`
+      ? `Auction #${auctionId} · <span class="mono">${fmtShortTokens(saleSupply)} bPREIPO</span> / native <span class="mono">tUSDG</span>`
+      : `Robinhood Testnet · <span class="mono">Sealed-Bid Clearing</span>`
     : `Pre-IPO Tranche A · <span class="mono">10M bPREIPO</span> / native <span class="mono">USDG</span>`;
 
   gasEl.textContent =
@@ -2667,17 +2664,15 @@ function renderHeaderAndKpis(): void {
 
   // Testnet mode Hero & KPIs
   if (!a || a.state === 0) {
-    windowEl.innerHTML = `L2 Block <span class="mono" style="color:var(--ink)">#${testnetState.currentBlock.toLocaleString('en-US')}</span> (ArbSys 0x64)`;
+    windowEl.innerHTML = `L2 Block <span class="mono" style="color:var(--ink)">#${testnetState.currentBlock.toLocaleString('en-US')}</span>`;
     heroDot.className = 'status-dot';
-    heroState.textContent = 'NO AUCTION AT THIS ID';
+    heroState.textContent = 'READY TO LAUNCH';
     heroSummary.textContent =
-      testnetState.nextAuctionId > 0n
-        ? `${testnetState.nextAuctionId} auction(s) exist on-chain. Pick an Auction ID above or click "Create Live Auction (~60s)" to open a new round.`
-        : 'Connected to live SealedBidClearing on Robinhood Chain Testnet (46630). Click "Create Live Auction (~60s)" to open Auction #1 on-chain.';
+      'Launch a 60-second sealed-bid round on Robinhood Testnet to test encrypted bidding, EIP-2537 unsealing, and settlement.';
     priceEl.className = 'metric-value num';
     priceEl.textContent = '-';
     $('kpi-raised').textContent = 'No active auction';
-    $('kpi-timing').textContent = 'EIP-2537 0x0f verified on 46630';
+    $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on L2';
     $('kpi-fees').textContent = '-';
     $('kpi-conservation').textContent = '2% earnest bond · 75 bps fee';
     $('tele-sigma').textContent = 'Waiting for live auction';
@@ -2703,7 +2698,7 @@ function renderHeaderAndKpis(): void {
     priceEl.className = 'metric-value num';
     priceEl.textContent = 'Encrypted';
     $('kpi-raised').textContent = `Floor ${fmtPrice(floorPrice)} · hidden on-chain`;
-    $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on 46630';
+    $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on L2';
     $('kpi-fees').textContent = '-';
     $('kpi-conservation').textContent = `${bondBps / 100}% earnest bond · ${Number(feeBps)} bps fee`;
     $('tele-sigma').textContent = `Locked until L2 Close Block #${a.closeBlock.toLocaleString('en-US')} (ArbSys 0x64)`;
@@ -2743,7 +2738,7 @@ function renderHeaderAndKpis(): void {
         sol,
         feeBps,
         autoLpBps,
-        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'Settled on Robinhood Testnet 46630',
+        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'Settled on Robinhood Testnet',
       );
       heroSummary.textContent = `Auction #${auctionId} finalized on Robinhood Testnet! Click Claim on any bid row (or inside Verify) to execute claimAllocation() on-chain.`;
     }
@@ -2996,19 +2991,16 @@ function init(): void {
   $('tamper-test-btn').addEventListener('click', runCca2TamperTest);
   $('connect-wallet-btn').addEventListener('click', () => void connectWallet());
   $('mint-tusdg-btn').addEventListener('click', () => void mintTestnetUsdg());
-  $('create-auction-btn').addEventListener('click', () => void createTestnetAuction());
-  $('refresh-testnet-btn').addEventListener('click', () => void syncTestnetState());
 
   // Listen for wallet account / chain changes
   if (window.ethereum?.on) {
     window.ethereum.on('accountsChanged', (accounts: unknown) => {
       const list = Array.isArray(accounts) ? (accounts as string[]) : [];
       connectedWallet = list[0] ? getAddress(list[0]) : null;
-      $('connect-wallet-btn').textContent = connectedWallet
-        ? shortHex(connectedWallet, 6, 4)
-        : 'Connect Wallet';
       if (executionMode === 'testnet') {
         void syncTestnetState();
+      } else {
+        renderTestnetControls();
       }
     });
     window.ethereum.on('chainChanged', () => {
@@ -3042,35 +3034,6 @@ function init(): void {
     renderAll();
     void syncTestnetState({ autoSelectLatest: true });
     startTestnetPolling();
-  });
-
-  $('testnet-clearing-addr').addEventListener('change', (ev) => {
-    const raw = (ev.target as HTMLInputElement).value.trim();
-    try {
-      clearingAddress = getAddress(raw);
-      testnetState.unsealGasUsed = null;
-      recomputeIdentity();
-      updateDraftCiphertextPreview();
-      setTestnetStatus(`Updated clearing contract to ${shortHex(clearingAddress)}.`, 'ok');
-      if (executionMode === 'testnet') {
-        void syncTestnetState({ autoSelectLatest: true });
-      }
-    } catch {
-      setTestnetStatus('Invalid EVM address format.', 'err');
-    }
-  });
-
-  $('testnet-auction-id').addEventListener('change', (ev) => {
-    const n = Number((ev.target as HTMLInputElement).value);
-    if (Number.isInteger(n) && n >= 1) {
-      auctionId = BigInt(n);
-      testnetState.unsealGasUsed = null;
-      recomputeIdentity();
-      updateDraftCiphertextPreview();
-      if (executionMode === 'testnet') {
-        void syncTestnetState();
-      }
-    }
   });
 
   // Theme toggle

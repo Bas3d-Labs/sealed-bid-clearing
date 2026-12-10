@@ -51,31 +51,13 @@
 
   <main id="demo-page" class="page">
     <!-- Optional Live Testnet Wallet Strip -->
-    <section id="testnet-bar" class="testnet-bar hidden" aria-label="Robinhood Testnet Configuration">
-      <div class="field">
-        <label for="testnet-clearing-addr">
-          SealedBidClearing Contract (Robinhood Testnet 46630)
-          <span class="field-tag">Live EIP-2537</span>
-        </label>
-        <input id="testnet-clearing-addr" type="text" class="mono" value="0xD92c602A0cfb708210766CB14cCad24E95AaD046" />
+    <section id="testnet-bar" class="testnet-bar hidden" aria-label="Robinhood Testnet Controls">
+      <div id="testnet-balances" class="testnet-balances mono">Connect your wallet to mint tUSDG, place sealed bids, and settle on Robinhood Testnet.</div>
+      <div class="testnet-btn-group">
+        <button id="mint-tusdg-btn" class="btn btn-subtle btn-sm" type="button">Mint 10M tUSDG</button>
+        <button id="connect-wallet-btn" class="btn btn-hero btn-sm" type="button">Connect Wallet</button>
       </div>
-      <div class="field">
-        <label for="testnet-auction-id">
-          Auction ID
-          <span id="testnet-auction-count" class="field-tag">on-chain</span>
-        </label>
-        <input id="testnet-auction-id" type="number" min="1" step="1" value="1" class="mono" />
-      </div>
-      <button id="connect-wallet-btn" class="btn btn-hero" style="padding:8px 14px;font-size:13px" type="button">Connect Wallet</button>
-      <div class="testnet-actions-row">
-        <div id="testnet-balances" class="testnet-balances mono">Chain 46630 · Connect wallet to mint tUSDG, bid, unseal &amp; settle on-chain</div>
-        <div class="testnet-btn-group">
-          <button id="mint-tusdg-btn" class="btn btn-subtle btn-sm" type="button">Mint 10M tUSDG</button>
-          <button id="create-auction-btn" class="btn btn-action btn-sm" type="button">Create Live Auction (~60s)</button>
-          <button id="refresh-testnet-btn" class="btn btn-subtle btn-sm" type="button">Refresh</button>
-        </div>
-      </div>
-      <div id="testnet-status" class="status-toast hidden" style="grid-column:1 / -1"></div>
+      <div id="testnet-status" class="status-toast hidden" style="width:100%"></div>
     </section>
 
     <!-- Single Clear Hero Focus Strip -->
