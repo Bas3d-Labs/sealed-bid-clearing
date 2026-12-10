@@ -56,7 +56,7 @@ const DEFAULT_TUSDG_ADDRESS: Address =
 const DEFAULT_BPREIPO_ADDRESS: Address =
   '0xD916F84B7050C548Ef314C6BD0c1BfAfa71126C7';
 
-const TESTNET_DEFAULT_DURATION_BLOCKS = 240n; // ~60s at 250ms/block
+const TESTNET_DEFAULT_DURATION_BLOCKS = 520n; // ~2 min on Robinhood Testnet
 const TESTNET_POLL_MS = 3_000;
 const LOG_CHUNK_SIZE = 10_000n;
 
@@ -461,6 +461,14 @@ function fmtShortTokens(v: bigint): string {
 function shortHex(h: string, head = 10, tail = 8): string {
   if (h.length <= head + tail + 3) return h;
   return `${h.slice(0, head)}…${h.slice(-tail)}`;
+}
+
+function fmtCountdown(totalSecs: number): string {
+  const s = Math.max(1, Math.round(totalSecs));
+  if (s < 60) return `${s}s`;
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem === 0 ? `${mins}m` : `${mins}m ${rem}s`;
 }
 
 function escapeHtml(text: string): string {
@@ -1581,7 +1589,7 @@ async function createTestnetAuction(): Promise<void> {
     }
     testnetState.unsealGasUsed = null;
     setTestnetStatus(
-      `Auction #${auctionId} created (${fmtShortTokens(saleSupply)} bPREIPO, open ~60s until L2 block #${closeBlock.toLocaleString('en-US')})! Tx: ${txLinkHtml(txHash)}`,
+      `Auction #${auctionId} created (${fmtShortTokens(saleSupply)} bPREIPO, open ~2 min until L2 block #${closeBlock.toLocaleString('en-US')})! Tx: ${txLinkHtml(txHash)}`,
       'ok',
       true,
     );
@@ -1853,7 +1861,7 @@ async function proposeTestnetClearing(): Promise<void> {
     const a = testnetState.auction;
     const sol = testnetState.solution;
     if (!a || a.state !== 2) {
-      throw new Error('Auction must be Unsealed before proposing clearing.');
+      throw new Error('Auction must be Unsealed before settling.');
     }
     if (!sol) {
       throw new Error('Unable to solve clearing locally (missing ciphertext data).');
@@ -1882,7 +1890,8 @@ async function proposeTestnetClearing(): Promise<void> {
       }
     }
 
-    const data = encodeFunctionData({
+    const autoFinalize = a.challengePeriod === 0;
+    const proposeData = encodeFunctionData({
       abi: SEALED_BID_CLEARING_ABI,
       functionName: 'proposeClearing',
       args: [
@@ -1897,14 +1906,41 @@ async function proposeTestnetClearing(): Promise<void> {
       ],
     });
 
-    const { txHash } = await sendWalletTxAndWait({
+    const { txHash: proposeTxHash } = await sendWalletTxAndWait({
       to: clearingAddress,
-      data,
-      stepLabel: 'Propose Uniform Clearing On-Chain',
+      data: proposeData,
+      stepLabel: autoFinalize ? 'Step 1/2: Post Clearing Root' : 'Post Clearing Root',
     });
 
+    if (autoFinalize) {
+      try {
+        const finalizeData = encodeFunctionData({
+          abi: SEALED_BID_CLEARING_ABI,
+          functionName: 'finalizeClearing',
+          args: [auctionId],
+        });
+        const { txHash: finalizeTxHash } = await sendWalletTxAndWait({
+          to: clearingAddress,
+          data: finalizeData,
+          stepLabel: 'Step 2/2: Finalize Settlement',
+        });
+        setTestnetStatus(
+          `Auction #${auctionId} settled at ${sol.clearingPrice > 0n ? fmtPrice(sol.clearingPrice) : '$0.00'} tUSDG! Claim allocations & refunds below. Tx: ${txLinkHtml(finalizeTxHash)}`,
+          'ok',
+          true,
+        );
+        await syncTestnetState();
+        return;
+      } catch (finalizeErr) {
+        await syncTestnetState({ silent: true });
+        throw new Error(
+          `Clearing root posted (${shortHex(proposeTxHash, 10, 6)}), but finalization was not completed: ${formatErr(finalizeErr)} Click "Finalize Settlement" to finish.`,
+        );
+      }
+    }
+
     setTestnetStatus(
-      `Clearing proposed on-chain at ${sol.clearingPrice > 0n ? fmtPrice(sol.clearingPrice) : '$0.00'} USDG! Tx: ${txLinkHtml(txHash)}`,
+      `Clearing root posted on-chain at ${sol.clearingPrice > 0n ? fmtPrice(sol.clearingPrice) : '$0.00'} tUSDG! Tx: ${txLinkHtml(proposeTxHash)}`,
       'ok',
       true,
     );
@@ -1916,7 +1952,7 @@ async function finalizeTestnetClearing(): Promise<void> {
   await runLockedTestnetTx(async () => {
     const a = testnetState.auction;
     if (!a || a.state !== 3) {
-      throw new Error('Auction must be in Proposed state to finalize.');
+      throw new Error('Auction must have a posted clearing root to finalize.');
     }
     const data = encodeFunctionData({
       abi: SEALED_BID_CLEARING_ABI,
@@ -1926,10 +1962,10 @@ async function finalizeTestnetClearing(): Promise<void> {
     const { txHash } = await sendWalletTxAndWait({
       to: clearingAddress,
       data,
-      stepLabel: 'Finalize Clearing On-Chain',
+      stepLabel: 'Finalize Settlement',
     });
     setTestnetStatus(
-      `Auction #${auctionId} finalized on-chain! Bidders can now claim allocations & refunds. Tx: ${txLinkHtml(txHash)}`,
+      `Auction #${auctionId} settled on-chain! Claim allocations & refunds below. Tx: ${txLinkHtml(txHash)}`,
       'ok',
       true,
     );
@@ -2169,9 +2205,9 @@ function renderStageView(): void {
   const aState = executionMode === 'testnet' ? (testnetState.auction?.state ?? 0) : 4;
   $('book-panel-title').textContent = isTable
     ? executionMode === 'testnet' && aState === 2
-      ? 'Decrypted Clearing Preview (Ready to Propose On-Chain)'
+      ? 'Decrypted Clearing Preview (Ready to Settle)'
       : executionMode === 'testnet' && aState === 3
-        ? 'Proposed Allocations (Ready to Finalize On-Chain)'
+        ? 'Clearing Root Posted (Ready to Finalize)'
         : 'Cleared Allocations & Merkle Claims'
     : 'Demand Curve & Settlement Proceeds';
   tableView.classList.toggle('hidden', !isTable);
@@ -2319,17 +2355,17 @@ function renderCommittee(): void {
     chip.classList.remove('hidden');
     const blocksLeft = a.closeBlock > testnetState.currentBlock ? a.closeBlock - testnetState.currentBlock : 0n;
     if (blocksLeft > 0n) {
-      const secsLeft = Math.max(1, Math.round(Number(blocksLeft) * 0.25));
+      const secsLeft = Math.max(1, Math.round(Number(blocksLeft) * 0.23));
       heroBtn.disabled = true;
       heroBtn.className = 'btn btn-hero';
-      heroBtn.textContent = `Closes in ${blocksLeft.toLocaleString('en-US')} blks (~${secsLeft}s)`;
+      heroBtn.textContent = `Closes in ${blocksLeft.toLocaleString('en-US')} blks (~${fmtCountdown(secsLeft)})`;
     } else {
       heroBtn.disabled = busy || !ok;
       heroBtn.className = 'btn btn-hero';
       heroBtn.textContent = busy
-        ? 'Confirming Unseal...'
+        ? 'Unsealing On-Chain...'
         : ok
-          ? 'Unseal On-Chain (EIP-2537) →'
+          ? 'Unseal On-Chain →'
           : `Select ${remaining} More Signers`;
     }
     return;
@@ -2338,9 +2374,14 @@ function renderCommittee(): void {
   chip.classList.add('hidden');
 
   if (a.state === 2) {
+    const autoFinalize = a.challengePeriod === 0;
     heroBtn.disabled = busy || !testnetState.solution;
     heroBtn.className = 'btn btn-hero';
-    heroBtn.textContent = busy ? 'Proposing Clearing...' : 'Propose Clearing On-Chain →';
+    heroBtn.textContent = busy
+      ? testnetState.txMessage ?? 'Settling On-Chain...'
+      : autoFinalize
+        ? 'Settle Auction On-Chain →'
+        : 'Post Clearing Root →';
     return;
   }
 
@@ -2351,10 +2392,10 @@ function renderCommittee(): void {
     heroBtn.disabled = busy || waitSec > 0;
     heroBtn.className = 'btn btn-hero';
     heroBtn.textContent = busy
-      ? 'Finalizing Clearing...'
+      ? 'Finalizing Settlement...'
       : waitSec > 0
-        ? `Challenge Window (${waitSec}s)`
-        : 'Finalize Clearing On-Chain →';
+        ? `Challenge Window (${fmtCountdown(waitSec)})`
+        : 'Finalize Settlement →';
     return;
   }
 
@@ -2386,7 +2427,7 @@ function renderTable(): void {
     if (list.length === 0) {
       const emptyMsg = isTestnet
         ? !testnetState.auction
-          ? 'No active auction yet. Click "Create Live Auction" to open a 60-second round on Robinhood Testnet.'
+          ? 'No active auction yet. Click "Create Live Auction" to open a 2-minute round on Robinhood Testnet.'
           : aState === 1
             ? `Auction #${auctionId} is live on Robinhood Testnet with 0 bids. Encrypt & broadcast a sealed bid on the right.`
             : `Auction #${auctionId} closed with 0 bids on-chain.`
@@ -2668,7 +2709,7 @@ function renderHeaderAndKpis(): void {
     heroDot.className = 'status-dot';
     heroState.textContent = 'READY TO LAUNCH';
     heroSummary.textContent =
-      'Launch a 60-second sealed-bid round on Robinhood Testnet to test encrypted bidding, EIP-2537 unsealing, and settlement.';
+      'Launch a 2-minute sealed-bid round on Robinhood Testnet to test encrypted bidding, EIP-2537 unsealing, and settlement.';
     priceEl.className = 'metric-value num';
     priceEl.textContent = '-';
     $('kpi-raised').textContent = 'No active auction';
@@ -2681,19 +2722,19 @@ function renderHeaderAndKpis(): void {
   }
 
   const blocksLeft = a.closeBlock > testnetState.currentBlock ? a.closeBlock - testnetState.currentBlock : 0n;
-  const secsLeft = Math.max(0, Math.round(Number(blocksLeft) * 0.25));
+  const secsLeft = Math.max(0, Math.round(Number(blocksLeft) * 0.23));
 
   if (a.state === 1) {
     if (blocksLeft > 0n) {
-      windowEl.innerHTML = `Closes in <span class="mono" style="color:var(--ink)">${blocksLeft.toLocaleString('en-US')}</span> L2 blocks (~${secsLeft}s)`;
+      windowEl.innerHTML = `Closes in <span class="mono" style="color:var(--ink)">${blocksLeft.toLocaleString('en-US')}</span> L2 blocks (~${fmtCountdown(secsLeft)})`;
       heroDot.className = 'status-dot';
       heroState.textContent = 'ON-CHAIN BIDDING OPEN';
       heroSummary.textContent = `${a.bidCount} sealed ${a.bidCount === 1 ? 'bid' : 'bids'} (${fmtUsdg(a.totalEscrowed)} tUSDG) committed on Robinhood Testnet. Submit bids now, then unseal on-chain once close block #${a.closeBlock.toLocaleString('en-US')} is reached.`;
     } else {
       windowEl.innerHTML = `Closed at L2 Block <span class="mono" style="color:var(--ink)">#${a.closeBlock.toLocaleString('en-US')}</span>`;
       heroDot.className = 'status-dot';
-      heroState.textContent = 'CLOSED · READY TO UNSEAL ON-CHAIN';
-      heroSummary.textContent = `Bidding window elapsed on ArbSys(0x64). Select at least 3-of-5 pilot committee signers and broadcast unsealAuctionWithWitness() to verify the decryption key via EIP-2537 0x0f.`;
+      heroState.textContent = 'CLOSED · READY TO UNSEAL';
+      heroSummary.textContent = `Bidding closed. Select at least 3-of-5 committee signers to verify the threshold decryption key on-chain via EIP-2537.`;
     }
     priceEl.className = 'metric-value num';
     priceEl.textContent = 'Encrypted';
@@ -2710,7 +2751,7 @@ function renderHeaderAndKpis(): void {
   heroDot.className = 'status-dot cleared';
 
   if (a.state === 2) {
-    heroState.textContent = 'UNSEALED ON-CHAIN · READY TO PROPOSE';
+    heroState.textContent = 'UNSEALED · READY TO SETTLE';
     if (sol) {
       renderClearedMetrics(
         sol,
@@ -2718,10 +2759,13 @@ function renderHeaderAndKpis(): void {
         autoLpBps,
         testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'EIP-2537 0x0f key verified on-chain',
       );
-      heroSummary.textContent = `Decryption key sigma_id verified on-chain via EIP-2537 0x0f. Off-chain solver computed P* = ${fmtPrice(sol.clearingPrice)}. Broadcast proposeClearing() to commit the Merkle root on-chain.`;
+      heroSummary.textContent =
+        a.challengePeriod === 0
+          ? `Decryption key verified on-chain and bids solved at P* = ${fmtPrice(sol.clearingPrice)}. Settle on-chain to commit the clearing Merkle root and unlock bidder claims (2 quick wallet signatures).`
+          : `Decryption key verified on-chain and bids solved at P* = ${fmtPrice(sol.clearingPrice)}. Post the clearing Merkle root on-chain to begin the challenge window.`;
     }
   } else if (a.state === 3) {
-    heroState.textContent = 'CLEARING PROPOSED ON-CHAIN';
+    heroState.textContent = 'CLEARING ROOT POSTED';
     if (sol) {
       renderClearedMetrics(
         sol,
@@ -2729,10 +2773,10 @@ function renderHeaderAndKpis(): void {
         autoLpBps,
         testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'EIP-2537 0x0f key verified on-chain',
       );
-      heroSummary.textContent = `Allocations Merkle root committed on-chain at P* = ${fmtPrice(sol.clearingPrice)}. Broadcast finalizeClearing() to settle issuer proceeds and open Merkle claims.`;
+      heroSummary.textContent = `Clearing Merkle root posted at P* = ${fmtPrice(sol.clearingPrice)}. Finalize settlement to distribute issuer proceeds and unlock bidder claims.`;
     }
   } else if (a.state === 4) {
-    heroState.textContent = `FINALIZED ON-CHAIN AT ${sol ? fmtPrice(sol.clearingPrice) : fmtPrice(testnetState.proposal?.clearingPrice ?? 0n)} tUSDG`;
+    heroState.textContent = `SETTLED AT ${sol ? fmtPrice(sol.clearingPrice) : fmtPrice(testnetState.proposal?.clearingPrice ?? 0n)} tUSDG`;
     if (sol) {
       renderClearedMetrics(
         sol,
@@ -2740,7 +2784,7 @@ function renderHeaderAndKpis(): void {
         autoLpBps,
         testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'Settled on Robinhood Testnet',
       );
-      heroSummary.textContent = `Auction #${auctionId} finalized on Robinhood Testnet! Click Claim on any bid row (or inside Verify) to execute claimAllocation() on-chain.`;
+      heroSummary.textContent = `Auction #${auctionId} settled on Robinhood Testnet. Claim allocated bPREIPO and excess tUSDG refunds below.`;
     }
   } else if (a.state === 5) {
     heroState.textContent = 'CANCELLED ON-CHAIN';
