@@ -475,6 +475,10 @@ function fmtCountdown(totalSecs: number): string {
   return rem === 0 ? `${mins}m` : `${mins}m ${rem}s`;
 }
 
+function displayBidNum(bidId: number): number {
+  return bidId + 1;
+}
+
 function escapeHtml(text: string): string {
   return text
     .replaceAll('&', '&amp;')
@@ -1001,7 +1005,7 @@ function runCca2TamperTest(): void {
 
   if (!decrypted.ok) {
     setTamperResult(
-      `CCA2 passed: 1-bit flip in Bid #${target.bid.bidId} failed FO verification (${decrypted.reason}). ${activeBondBps() / 100}% bond slashable.`,
+      `CCA2 passed: 1-bit flip in Bid #${displayBidNum(target.bid.bidId)} failed FO verification (${decrypted.reason}). ${activeBondBps() / 100}% bond slashable.`,
       'ok',
     );
   } else {
@@ -1818,7 +1822,7 @@ async function submitTestnetBid(params: {
     $('last-ct-hex').textContent = ciphertext;
 
     setTestnetStatus(
-      `Bid${confirmedBidId !== null ? ` #${confirmedBidId}` : ''} confirmed on-chain. Tx: ${txLinkHtml(txHash)}`,
+      `Bid${confirmedBidId !== null ? ` #${displayBidNum(confirmedBidId)}` : ''} confirmed on-chain. Tx: ${txLinkHtml(txHash)}`,
       'ok',
       true,
     );
@@ -1997,7 +2001,7 @@ async function claimTestnetAllocation(bidId: number): Promise<void> {
       throw new Error('Auction must be Finalized on-chain before claiming.');
     }
     const o = sol.outcomes[bidId];
-    if (!o) throw new Error(`Missing allocation outcome for Bid #${bidId}.`);
+    if (!o) throw new Error(`Missing allocation outcome for Bid #${displayBidNum(bidId)}.`);
 
     const data = encodeFunctionData({
       abi: SEALED_BID_CLEARING_ABI,
@@ -2018,12 +2022,12 @@ async function claimTestnetAllocation(bidId: number): Promise<void> {
     const { txHash } = await sendWalletTxAndWait({
       to: clearingAddress,
       data,
-      stepLabel: `Claim Bid #${bidId} On-Chain`,
+      stepLabel: `Claim Bid #${displayBidNum(bidId)} On-Chain`,
     });
 
     $('proof-modal-backdrop').classList.add('hidden');
     setTestnetStatus(
-      `Bid #${bidId} claimed on-chain (${fmtTokens(o.tokensAllocated)} bPREIPO, ${fmtUsdg(o.refundAmount)} refund)! Tx: ${txLinkHtml(txHash)}`,
+      `Bid #${displayBidNum(bidId)} claimed on-chain (${fmtTokens(o.tokensAllocated)} bPREIPO, ${fmtUsdg(o.refundAmount)} refund)! Tx: ${txLinkHtml(txHash)}`,
       'ok',
       true,
     );
@@ -2045,9 +2049,9 @@ async function claimTestnetCancelledRefund(bidId: number): Promise<void> {
     const { txHash } = await sendWalletTxAndWait({
       to: clearingAddress,
       data,
-      stepLabel: `Claim Cancelled Refund for Bid #${bidId}`,
+      stepLabel: `Claim Cancelled Refund for Bid #${displayBidNum(bidId)}`,
     });
-    setTestnetStatus(`Cancelled bid #${bidId} refunded! Tx: ${txLinkHtml(txHash)}`, 'ok', true);
+    setTestnetStatus(`Cancelled bid #${displayBidNum(bidId)} refunded! Tx: ${txLinkHtml(txHash)}`, 'ok', true);
     await syncTestnetState();
   }, bidId);
 }
@@ -2473,7 +2477,7 @@ function renderTable(): void {
         return `
       <tr>
         <td>
-          <div style="font-weight:600;color:var(--ink)"><span class="mono" style="color:var(--ink-muted);font-weight:500;margin-right:6px">#${e.bid.bidId}</span>${escapeHtml(e.label)}</div>
+          <div style="font-weight:600;color:var(--ink)"><span class="mono" style="color:var(--ink-muted);font-weight:500;margin-right:6px">#${displayBidNum(e.bid.bidId)}</span>${escapeHtml(e.label)}</div>
           <div class="mono" style="font-size:11px;color:var(--ink-muted)">${shortHex(e.bid.bidder, 8, 6)}</div>
         </td>
         <td class="text-right mono" style="font-weight:600;color:var(--ink)">${fmtTableUsdg(e.bid.escrowAmount)}</td>
@@ -2542,7 +2546,7 @@ function renderTable(): void {
       return `
         <tr>
           <td>
-            <div style="font-weight:600;color:var(--ink)"><span class="mono" style="color:var(--ink-muted);font-weight:500;margin-right:6px">#${o.bidId}</span>${escapeHtml(entry?.label ?? shortHex(o.bidder))}</div>
+            <div style="font-weight:600;color:var(--ink)"><span class="mono" style="color:var(--ink-muted);font-weight:500;margin-right:6px">#${displayBidNum(o.bidId)}</span>${escapeHtml(entry?.label ?? shortHex(o.bidder))}</div>
             <div style="font-size:11px;color:var(--ink-muted)">${o.fromMargin ? 'MarginVault' : 'Direct wallet'}</div>
           </td>
           <td><span class="pill ${pillClass}">${statusLabel}</span></td>
@@ -2616,7 +2620,7 @@ function openProofModal(bidId: number): void {
         : `<button id="modal-claim-btn" class="btn btn-hero" type="button" style="width:100%" ${testnetState.txBusy ? 'disabled' : ''}>Claim Allocation On-Chain →</button>`
       : '';
 
-  $('proof-modal-title').textContent = `Bid #${o.bidId} (${entry?.label ?? shortHex(o.bidder)}) · On-Chain Claim Proof`;
+  $('proof-modal-title').textContent = `Bid #${displayBidNum(o.bidId)} (${entry?.label ?? shortHex(o.bidder)}) · On-Chain Claim Proof`;
   $('proof-modal-body').innerHTML = `
     <div class="status-toast ${proofValid && conserved ? 'ok' : 'err'}">
       OpenZeppelin Double-Hashed Merkle Verification: <strong>${proofValid ? 'VALID' : 'FAILED'}</strong> ·
@@ -2936,7 +2940,7 @@ function init(): void {
   // Bid Form Submit
   $('bid-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const label = labelInput.value.trim() || `Bidder #${activeEntries().length}`;
+    const label = labelInput.value.trim() || `Bidder #${activeEntries().length + 1}`;
     const priceFloat = Number(priceInput.value);
     const qtyFloat = Number(qtyInput.value);
     const escrowFloat = Number(escrowInput.value);
@@ -2999,7 +3003,7 @@ function init(): void {
       const minEscrow = testnetState.auction?.minEscrow ?? 1_000n * USDG;
       const grieferEscrow = minEscrow > 10_000n * USDG ? minEscrow : 10_000n * USDG;
       void submitTestnetBid({
-        label: `Griefer #${testnetState.entries.length} (Corrupted CT)`,
+        label: `Griefer #${testnetState.entries.length + 1} (Corrupted CT)`,
         maxPriceUsdg: 5n * USDG,
         quantityTokens: 200_000n * TOKEN,
         escrowUsdg: grieferEscrow,
@@ -3011,7 +3015,7 @@ function init(): void {
 
     if (simSolution) return;
     addSimulatedBid({
-      label: `Griefer #${simEntries.length} (Corrupted CT)`,
+      label: `Griefer #${simEntries.length + 1} (Corrupted CT)`,
       bidder: connectedWallet ?? nextSyntheticAddress(simEntries.length),
       maxPriceUsdg: 5n * USDG,
       quantityTokens: 200_000n * TOKEN,
