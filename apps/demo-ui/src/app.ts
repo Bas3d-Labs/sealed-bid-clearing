@@ -1505,7 +1505,7 @@ async function mintTestnetUsdg(): Promise<void> {
       data,
       stepLabel: 'Mint 10M tUSDG',
     });
-    setTestnetStatus(`Minted 10,000,000 tUSDG! Tx: ${txLinkHtml(txHash)}`, 'ok', true);
+    setTestnetStatus(`Minted 10M tUSDG. Tx: ${txLinkHtml(txHash)}`, 'ok', true);
     await syncTestnetState();
   });
 }
@@ -1609,7 +1609,7 @@ async function createTestnetAuction(): Promise<void> {
     }
     testnetState.unsealGasUsed = null;
     setTestnetStatus(
-      `Auction #${auctionId} created (${fmtShortTokens(saleSupply)} bPREIPO, open ~2 min until L2 block #${closeBlock.toLocaleString('en-US')})! Tx: ${txLinkHtml(txHash)}`,
+      `Auction #${auctionId} created (${fmtShortTokens(saleSupply)} bPREIPO, open ~2 min). Tx: ${txLinkHtml(txHash)}`,
       'ok',
       true,
     );
@@ -1822,7 +1822,7 @@ async function submitTestnetBid(params: {
     $('last-ct-hex').textContent = ciphertext;
 
     setTestnetStatus(
-      `Bid${confirmedBidId !== null ? ` #${displayBidNum(confirmedBidId)}` : ''} confirmed on-chain. Tx: ${txLinkHtml(txHash)}`,
+      `Bid${confirmedBidId !== null ? ` #${displayBidNum(confirmedBidId)}` : ''} confirmed. Tx: ${txLinkHtml(txHash)}`,
       'ok',
       true,
     );
@@ -1867,7 +1867,7 @@ async function unsealTestnetAuction(): Promise<void> {
     }
 
     setTestnetStatus(
-      `Auction #${auctionId} unsealed on-chain via EIP-2537 0x0f (${testnetState.unsealGasUsed ? `${Number(testnetState.unsealGasUsed).toLocaleString('en-US')} gas` : 'verified'})! Tx: ${txLinkHtml(txHash)}`,
+      `Auction #${auctionId} unsealed. Tx: ${txLinkHtml(txHash)}`,
       'ok',
       true,
     );
@@ -2713,7 +2713,7 @@ function renderHeaderAndKpis(): void {
       priceEl.className = 'metric-value num';
       priceEl.textContent = 'Encrypted';
       $('kpi-raised').textContent = `Floor ${fmtPrice(floorPrice)} · hidden until close`;
-      $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on L2';
+      $('kpi-timing').textContent = '<$0.01 on L2';
       $('kpi-fees').textContent = '-';
       $('kpi-conservation').textContent = `${bondBps / 100}% earnest bond · ${Number(feeBps)} bps fee`;
 
@@ -2743,7 +2743,7 @@ function renderHeaderAndKpis(): void {
     priceEl.className = 'metric-value num';
     priceEl.textContent = '-';
     $('kpi-raised').textContent = 'No active auction';
-    $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on L2';
+    $('kpi-timing').textContent = '<$0.01 on L2';
     $('kpi-fees').textContent = '-';
     $('kpi-conservation').textContent = '2% earnest bond · 75 bps fee';
     $('tele-sigma').textContent = 'Waiting for live auction';
@@ -2764,12 +2764,12 @@ function renderHeaderAndKpis(): void {
       windowEl.innerHTML = `Closed at L2 Block <span class="mono" style="color:var(--ink)">#${a.closeBlock.toLocaleString('en-US')}</span>`;
       heroDot.className = 'status-dot';
       heroState.textContent = 'CLOSED · READY TO UNSEAL';
-      heroSummary.textContent = `Bidding closed. Select at least 3-of-5 committee signers to verify the threshold decryption key on-chain via EIP-2537.`;
+      heroSummary.textContent = 'Bidding closed. Select at least 3-of-5 committee signers to unseal the auction.';
     }
     priceEl.className = 'metric-value num';
     priceEl.textContent = 'Encrypted';
     $('kpi-raised').textContent = `Floor ${fmtPrice(floorPrice)} · hidden on-chain`;
-    $('kpi-timing').textContent = 'EIP-2537 0x0f · <$0.01 on L2';
+    $('kpi-timing').textContent = '<$0.01 on L2';
     $('kpi-fees').textContent = '-';
     $('kpi-conservation').textContent = `${bondBps / 100}% earnest bond · ${Number(feeBps)} bps fee`;
     $('tele-sigma').textContent = `Locked until L2 Close Block #${a.closeBlock.toLocaleString('en-US')} (ArbSys 0x64)`;
@@ -2787,12 +2787,12 @@ function renderHeaderAndKpis(): void {
         sol,
         feeBps,
         autoLpBps,
-        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'EIP-2537 0x0f key verified on-chain',
+        '<$0.01 on L2',
       );
       heroSummary.textContent =
         a.challengePeriod === 0
-          ? `Decryption key verified on-chain and bids solved at P* = ${fmtPrice(sol.clearingPrice)}. Settle on-chain to commit the clearing Merkle root and unlock bidder claims (2 quick wallet signatures).`
-          : `Decryption key verified on-chain and bids solved at P* = ${fmtPrice(sol.clearingPrice)}. Post the clearing Merkle root on-chain to begin the challenge window.`;
+          ? `Bids decrypted and solved at P* = ${fmtPrice(sol.clearingPrice)}. Settle on-chain to commit allocations and unlock claims (2 quick wallet signatures).`
+          : `Bids decrypted and solved at P* = ${fmtPrice(sol.clearingPrice)}. Post the clearing Merkle root on-chain to begin the challenge window.`;
     }
   } else if (a.state === 3) {
     heroState.textContent = 'CLEARING ROOT POSTED';
@@ -2801,7 +2801,7 @@ function renderHeaderAndKpis(): void {
         sol,
         feeBps,
         autoLpBps,
-        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'EIP-2537 0x0f key verified on-chain',
+        '<$0.01 on L2',
       );
       heroSummary.textContent = `Clearing Merkle root posted at P* = ${fmtPrice(sol.clearingPrice)}. Finalize settlement to distribute issuer proceeds and unlock bidder claims.`;
     }
@@ -2812,7 +2812,7 @@ function renderHeaderAndKpis(): void {
         sol,
         feeBps,
         autoLpBps,
-        testnetState.unsealGasUsed ? 'Measured from live EIP-2537 tx' : 'Settled on-chain',
+        '<$0.01 on L2',
       );
       heroSummary.textContent = `Auction #${auctionId} settled on-chain. Claim allocated bPREIPO and excess tUSDG refunds below.`;
     }
