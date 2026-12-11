@@ -550,7 +550,8 @@ let auctionId = 1n;
 let auctionIdentity: Hex = '0x' as Hex;
 let executionMode: 'sim' | 'testnet' = 'sim';
 let connectedWallet: Address | null = null;
-let selectedNodeIndices = new Set<number>();
+const DEFAULT_SIGNER_NODES = [1, 2, 3] as const;
+let selectedNodeIndices = new Set<number>(DEFAULT_SIGNER_NODES);
 
 // Browser Simulation State
 let simEntries: UiBidEntry[] = [];
@@ -920,7 +921,7 @@ function resetSimAuction(clearSigners = false): void {
   simSolution = null;
   clearedView = 'table';
   if (clearSigners) {
-    selectedNodeIndices = new Set<number>();
+    selectedNodeIndices = new Set<number>(DEFAULT_SIGNER_NODES);
   }
   setTamperResult(null);
   renderAll();
@@ -3041,7 +3042,7 @@ function init(): void {
   $('unseal-clear-btn').addEventListener('click', () => {
     if (executionMode === 'sim') {
       if (simSolution) {
-        selectedNodeIndices = new Set<number>();
+        selectedNodeIndices = new Set<number>(DEFAULT_SIGNER_NODES);
         loadInstitutionalPreset();
       } else {
         runSimUnsealAndClear();
